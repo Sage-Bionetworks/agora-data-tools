@@ -92,7 +92,7 @@ jobs:
       - run: adt process configs/agora_preprod.yaml ${{ github.event_name != 'pull_request' && '--upload' || '' }} --platform GITHUB --run_id ${{ github.run_id }} --token ${{secrets.SYNAPSE_PAT}}
 
   ghcr-publish:
-    needs: [build, test]
+    needs: [build, lockfile-smoke-test]
     if: ${{ github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
     permissions:
       packages: write
