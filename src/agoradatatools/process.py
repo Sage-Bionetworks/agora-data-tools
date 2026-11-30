@@ -770,7 +770,7 @@ def validate_file(
         if not config_path:
             logger.info(
                 "No --config was given, so no nested columns were converted to JSON. If this suite validates "
-                "nested columns (e.g. with expect_column_values_to_match_json_schema), rerun with --config."
+                "nested columns, rerun with --config."
             )
         raise ADTDataValidationError(gx_runner.failure_message)
     logger.info(f"{file_path} passed the '{suite_name}' expectation suite.")
