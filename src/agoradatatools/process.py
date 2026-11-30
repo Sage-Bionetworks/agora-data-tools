@@ -219,7 +219,7 @@ def _find_dataset(config: dict, dataset_name: str) -> dict:
     raise ValueError(f"Dataset '{dataset_name}' was not found in the config.")
 
 
-def _get_gx_nested_columns(dataset_obj: dict) -> Optional[List[str]]:
+def _get_gx_nested_columns(dataset_obj: dict[str, dict[str, Any]]) -> list[str] | None:
     """Gets the columns that must be converted to JSON strings before GX validation.
 
     Args:
