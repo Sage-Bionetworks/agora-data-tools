@@ -6,9 +6,9 @@ staging_path: ./staging/agora/csv
 
 # Reusable file reference anchors used by datasets below.
 files:
-  - &ui_config            { name: ui_config            , format: json  , id: syn73683605.7  }
-  - &nominated_drugs      { name: nominated_drugs      , format: json  , id: syn73695286.5  }
-  - &nominated_targets    { name: nominated_targets    , format: json  , id: syn73695285.4  }
+  - &ui_config            { name: ui_config            , format: json  , id: syn73683605  }
+  - &nominated_drugs      { name: nominated_drugs      , format: json  , id: syn73683604  }
+  - &nominated_targets    { name: nominated_targets    , format: json  , id: syn73683603  }
 
 datasets:
   - nominated_drugs:
