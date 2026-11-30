@@ -194,6 +194,41 @@ class TestDFToCSV:
         assert written_csv.loc[1, "programs"] == "ACTDRx AD,TREAT-AD"
         os.remove("./staging/test.csv")
 
+    def test_df_to_csv_formats_whole_number_float_column_without_trailing_zero(self):
+        """A column that round-tripped through JSON (e.g. a nullable int read back via
+        pd.read_json) arrives as float64 rather than Int64, but should still export as a
+        plain integer rather than "2009.0"."""
+        mock.patch.stopall()  # undo the mocked to_csv from setup_method for this test
+        df = pd.DataFrame(
+            {
+                "common_name": ["Agomelatine", "Amibegron"],
+                "year_of_first_approval": pd.array(
+                    [2009.0, float("nan")], dtype="float64"
+                ),
+            }
+        )
+        assert df["year_of_first_approval"].dtype == "float64"
+        load.df_to_csv(df=df, staging_path="./staging", filename="test.csv")
+        with open("./staging/test.csv") as f:
+            written_text = f.read()
+        assert "2009.0" not in written_text
+        assert "2009" in written_text
+        os.remove("./staging/test.csv")
+
+    def test_df_to_csv_leaves_genuine_fractional_float_column_unchanged(self):
+        mock.patch.stopall()  # undo the mocked to_csv from setup_method for this test
+        df = pd.DataFrame(
+            {
+                "name": ["LOAD2", "LOAD1"],
+                "correlation": pd.array([0.5, float("nan")], dtype="float64"),
+            }
+        )
+        load.df_to_csv(df=df, staging_path="./staging", filename="test.csv")
+        written_csv = pd.read_csv("./staging/test.csv")
+        assert written_csv.loc[0, "correlation"] == 0.5
+        assert pd.isna(written_csv.loc[1, "correlation"])
+        os.remove("./staging/test.csv")
+
 
 class TestDictToJSON:
     df_dict = {"a": "b", "c": {"d": "e"}}
