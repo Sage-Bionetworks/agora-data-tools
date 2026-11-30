@@ -3,9 +3,10 @@ import warnings
 from collections import defaultdict
 from typing import Optional, Union, Dict, Any, List
 import inspect
+from pathlib import Path
 import synapseclient
 from pandas import DataFrame
-from typer import Argument, Option, Typer
+from typer import Argument, BadParameter, Option, Typer
 
 from agoradatatools.errors import ADTDataProcessingError, ADTDataValidationError
 from agoradatatools.etl import extract, load, transform, utils, validate
@@ -19,6 +20,8 @@ from synapseclient.models import Folder
 logger = logging.getLogger(__name__)
 
 DATA_MANIFEST_FILENAME = "data_manifest.csv"
+# Used when the config doesn't set `staging_path`.
+DEFAULT_STAGING_PATH = "./staging"
 
 
 def check_provenance_id_file_id_consistency(
@@ -197,6 +200,38 @@ def upload_dataversion_metadata(
     )
 
 
+def _find_dataset(config: dict, dataset_name: str) -> dict:
+    """Finds a dataset entry in a processing config.
+
+    Args:
+        config (dict): Processing config, as returned by `utils._get_config`.
+        dataset_name (str): Name of the dataset to find.
+
+    Returns:
+        The dataset entry, a single-key dict of the form {<dataset_name>: <dataset_config>}.
+
+    Raises:
+        ValueError: If no dataset in the config has the given name.
+    """
+    for dataset in config["datasets"]:
+        if dataset_name in dataset:
+            return dataset
+    raise ValueError(f"Dataset '{dataset_name}' was not found in the config.")
+
+
+def _get_gx_nested_columns(dataset_obj: dict) -> Optional[List[str]]:
+    """Gets the columns that must be converted to JSON strings before GX validation.
+
+    Args:
+        dataset_obj (dict): A dataset entry from the config, {<dataset_name>: <dataset_config>}.
+
+    Returns:
+        The dataset's `gx_nested_columns`, or None if the dataset doesn't set them.
+    """
+    dataset_name = list(dataset_obj.keys())[0]
+    return dataset_obj[dataset_name].get("gx_nested_columns")
+
+
 @log_time(func_name="process_dataset", logger=logger)
 def process_dataset(
     dataset_obj: dict,
@@ -291,11 +326,7 @@ def process_dataset(
             dataset_name=dataset_name,
             staging_path=staging_path,
             upload_folder=gx_folder if upload else None,
-            nested_columns=(
-                dataset_obj[dataset_name]["gx_nested_columns"]
-                if "gx_nested_columns" in dataset_obj[dataset_name].keys()
-                else None
-            ),
+            nested_columns=_get_gx_nested_columns(dataset_obj),
         )
         gx_runner.run()
 
@@ -450,7 +481,7 @@ def process_all_files(
     destination = config["destination"]
     gx_table = config["gx_table"]
 
-    staging_path = config.get("staging_path") or "./staging"
+    staging_path = config.get("staging_path") or DEFAULT_STAGING_PATH
     load.create_temp_location(staging_path=staging_path)
 
     reporter = ADTGXReporter(
@@ -637,7 +668,7 @@ def release(
     syn = utils._login_to_synapse(token=auth_token)
     config = utils._get_config(config_path=config_path)
     destination = config["destination"]
-    staging_path = config.get("staging_path") or "./staging"
+    staging_path = config.get("staging_path") or DEFAULT_STAGING_PATH
     load.create_temp_location(staging_path=staging_path)
 
     manifest_df = create_data_manifest(syn=syn, parent=destination)
@@ -657,6 +688,92 @@ def release(
         file_id,
         file_version,
     )
+
+
+validate_file_arg = Argument(
+    ...,
+    exists=True,
+    dir_okay=False,
+    help="Path to an existing processed data file to validate, e.g. staging/gene_info.json (Required).",
+)
+suite_opt = Option(
+    None,
+    "--suite",
+    help="Name of the GX expectation suite to validate against. (Optional, defaults to the file name without its "
+    "extension, which is the dataset name for files written by `adt process`.)",
+    show_default=False,
+)
+validate_config_opt = Option(
+    None,
+    "--config",
+    "-c",
+    help="Path to the configuration file that produces this dataset. Used to look up the dataset's "
+    "`gx_nested_columns` and `staging_path`. Required for suites that validate nested columns. (Optional)",
+    show_default=False,
+)
+
+# Named validate_file so it doesn't shadow the `validate` module imported from agoradatatools.etl.
+@app.command(name="validate")
+def validate_file(
+    file_path: Path = validate_file_arg,
+    suite: Optional[str] = suite_opt,
+    config_path: Optional[str] = validate_config_opt,
+) -> None:
+    """Run a Great Expectations suite on an existing local file. Nothing is uploaded to Synapse.
+
+    Raises ADTDataValidationError (exit code 1) if any expectation fails. Warnings alone don't raise.
+
+    Args:
+        file_path (Path): Path to the processed data file to validate.
+        suite (Optional[str]): Name of the GX expectation suite. Defaults to the file name without its extension.
+        config_path (Optional[str]): Path to the configuration file, used to look up `gx_nested_columns`
+            and `staging_path`.
+    """
+    suite_name = suite or file_path.stem
+    nested_columns = None
+    staging_path = DEFAULT_STAGING_PATH
+    if config_path:
+        config = utils._get_config(config_path=config_path)
+        try:
+            dataset_obj = _find_dataset(config=config, dataset_name=suite_name)
+        except ValueError as e:
+            raise BadParameter(
+                f"{e} Check that --config is the config that produces this file, or pass --suite if the file "
+                "is named differently from its dataset.",
+                param_hint="--config",
+            )
+        nested_columns = _get_gx_nested_columns(dataset_obj)
+        staging_path = config.get("staging_path") or staging_path
+
+    gx_runner = GreatExpectationsRunner(
+        syn=None,
+        dataset_path=str(file_path),
+        dataset_name=suite_name,
+        staging_path=staging_path,
+        upload_folder=None,
+        nested_columns=nested_columns,
+    )
+    if not gx_runner.check_if_expectation_suite_exists():
+        available = ", ".join(sorted(gx_runner.context.list_expectation_suite_names()))
+        raise BadParameter(
+            f"No expectation suite named '{suite_name}'. Pass --suite with one of: {available}",
+            param_hint="--suite",
+        )
+
+    gx_runner.run()
+
+    if gx_runner.warning_message:
+        logger.warning(gx_runner.warning_message)
+    logger.info(f"GX report written to {gx_runner.local_report_path}")
+
+    if gx_runner.failures:
+        if not config_path:
+            logger.info(
+                "No --config was given, so no nested columns were converted to JSON. If this suite validates "
+                "nested columns (e.g. with expect_column_values_to_match_json_schema), rerun with --config."
+            )
+        raise ADTDataValidationError(gx_runner.failure_message)
+    logger.info(f"{file_path} passed the '{suite_name}' expectation suite.")
 
 
 if __name__ == "__main__":

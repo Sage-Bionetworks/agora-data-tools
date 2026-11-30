@@ -1,3 +1,4 @@
+import copy
 from typing import Any, Callable, ContextManager, Dict
 from unittest import mock
 from unittest.mock import patch
@@ -1125,6 +1126,27 @@ class TestProcessDataset:
             syn=syn,
         )
 
+    def test_process_dataset_passes_gx_nested_columns_to_runner(
+        self, syn: synapseclient.Synapse
+    ):
+        """The dataset's gx_nested_columns are passed to the GX runner."""
+        # GIVEN a GX-enabled dataset with nested columns
+        dataset_obj = copy.deepcopy(self.dataset_object_gx_enabled)
+        dataset_obj["neuropath_corr"]["gx_nested_columns"] = ["a", "b"]
+
+        # WHEN the dataset is processed
+        with patch.object(process, "GreatExpectationsRunner") as mock_runner_cls:
+            process.process_dataset(
+                dataset_obj=dataset_obj,
+                staging_path=STAGING_PATH,
+                gx_folder=GX_FOLDER,
+                syn=syn,
+                upload=False,
+            )
+
+        # THEN the runner gets the nested columns from the config
+        assert mock_runner_cls.call_args.kwargs["nested_columns"] == ["a", "b"]
+
     def test_process_dataset_upload_false_gx_enabled(self, syn: synapseclient.Synapse):
         process.process_dataset(
             dataset_obj=self.dataset_object_gx_enabled,
@@ -1803,3 +1825,171 @@ class TestProcessCLI:
             "gene_info",
             "team_info",
         ]
+
+
+class TestFindDataset:
+    """Tests for `_find_dataset`"""
+
+    CONFIG = {"datasets": [{"gene_info": {"files": []}}, {"team_info": {}}]}
+
+    def test_returns_dataset_entry(self) -> None:
+        # WHEN the dataset is in the config
+        result = process._find_dataset(self.CONFIG, "team_info")
+
+        # THEN its single-key entry is returned
+        assert result == {"team_info": {}}
+
+    def test_raises_when_dataset_missing(self) -> None:
+        # WHEN no dataset in the config has the given name
+        # THEN a ValueError names the missing dataset
+        with pytest.raises(ValueError, match="'model_details' was not found"):
+            process._find_dataset(self.CONFIG, "model_details")
+
+
+class TestGetGxNestedColumns:
+    """Tests for `_get_gx_nested_columns`"""
+
+    def test_returns_nested_columns(self) -> None:
+        # WHEN the dataset sets gx_nested_columns
+        result = process._get_gx_nested_columns(
+            {"model_details": {"gx_nested_columns": ["biomarkers", "pathology"]}}
+        )
+
+        # THEN its list is returned
+        assert result == ["biomarkers", "pathology"]
+
+    def test_returns_none_when_not_set(self) -> None:
+        # WHEN the dataset doesn't set gx_nested_columns
+        result = process._get_gx_nested_columns({"gene_info": {"files": []}})
+
+        # THEN None is returned
+        assert result is None
+
+
+class TestValidateCLI:
+    """Tests for the `validate` CLI command"""
+
+    runner = CliRunner()
+
+    @pytest.fixture(autouse=True)
+    def setup(self, tmp_path):
+        self.data_file = tmp_path / "model_details.json"
+        self.data_file.write_text("[]")
+        with patch.object(process, "GreatExpectationsRunner") as mock_runner_cls:
+            self.mock_runner_cls = mock_runner_cls
+            self.mock_runner = mock_runner_cls.return_value
+            self.mock_runner.check_if_expectation_suite_exists.return_value = True
+            self.mock_runner.failures = False
+            self.mock_runner.failure_message = None
+            self.mock_runner.warning_message = None
+            self.mock_runner.local_report_path = "staging/gx_reports/model_details.html"
+            yield
+
+    def test_suite_defaults_to_file_name(self) -> None:
+        # WHEN validate is invoked without --suite or --config
+        result = self.runner.invoke(process.app, ["validate", str(self.data_file)])
+
+        # THEN it validates against the suite named like the file, locally only
+        assert result.exit_code == 0
+        self.mock_runner_cls.assert_called_once_with(
+            syn=None,
+            dataset_path=str(self.data_file),
+            dataset_name="model_details",
+            staging_path=process.DEFAULT_STAGING_PATH,
+            upload_folder=None,
+            nested_columns=None,
+        )
+        self.mock_runner.run.assert_called_once()
+
+    def test_suite_option_overrides_file_name(self) -> None:
+        # WHEN validate is invoked with --suite
+        result = self.runner.invoke(
+            process.app, ["validate", str(self.data_file), "--suite", "other_suite"]
+        )
+
+        # THEN that suite is used
+        assert result.exit_code == 0
+        assert self.mock_runner_cls.call_args.kwargs["dataset_name"] == "other_suite"
+
+    def test_config_supplies_nested_columns_and_staging_path(self) -> None:
+        # GIVEN a config that defines the dataset's gx_nested_columns and a staging path
+        config = {
+            "staging_path": "./staging/model_ad",
+            "datasets": [{"model_details": {"gx_nested_columns": ["biomarkers"]}}],
+        }
+        with patch.object(utils, "_get_config", return_value=config):
+            # WHEN validate is invoked with --config
+            result = self.runner.invoke(
+                process.app,
+                ["validate", str(self.data_file), "--config", "path/to/config"],
+            )
+
+        # THEN the nested columns and staging path come from the config
+        assert result.exit_code == 0
+        kwargs = self.mock_runner_cls.call_args.kwargs
+        assert kwargs["nested_columns"] == ["biomarkers"]
+        assert kwargs["staging_path"] == "./staging/model_ad"
+
+    def test_dataset_missing_from_config_is_rejected(self) -> None:
+        # GIVEN a config without the dataset
+        config = {"datasets": [{"gene_info": {}}]}
+        with patch.object(utils, "_get_config", return_value=config):
+            # WHEN validate is invoked with that config
+            result = self.runner.invoke(
+                process.app,
+                ["validate", str(self.data_file), "--config", "path/to/config"],
+            )
+
+        # THEN it exits with a usage error before running GX
+        assert result.exit_code == 2
+        self.mock_runner_cls.assert_not_called()
+
+    def test_missing_suite_is_rejected(self) -> None:
+        # GIVEN no expectation suite with the requested name
+        self.mock_runner.check_if_expectation_suite_exists.return_value = False
+        self.mock_runner.context.list_expectation_suite_names.return_value = [
+            "gene_info",
+            "metabolomics",
+        ]
+
+        # WHEN validate is invoked
+        result = self.runner.invoke(process.app, ["validate", str(self.data_file)])
+
+        # THEN it exits with a usage error listing the available suites, without running GX
+        assert result.exit_code == 2
+        assert "gene_info, metabolomics" in result.output
+        self.mock_runner.run.assert_not_called()
+
+    def test_failures_raise_data_validation_error(self) -> None:
+        # GIVEN a validation run with failed expectations
+        self.mock_runner.failures = True
+        self.mock_runner.failure_message = "failures"
+
+        # WHEN validate is invoked
+        result = self.runner.invoke(process.app, ["validate", str(self.data_file)])
+
+        # THEN it raises the same error `adt process` uses for GX failures, and exits with code 1
+        assert isinstance(result.exception, ADTDataValidationError)
+        assert str(result.exception) == "failures"
+        assert result.exit_code == 1
+
+    def test_warnings_only_exit_with_code_0(self) -> None:
+        # GIVEN a validation run with warnings but no failures
+        self.mock_runner.warnings = True
+        self.mock_runner.warning_message = "warnings"
+
+        # WHEN validate is invoked
+        result = self.runner.invoke(process.app, ["validate", str(self.data_file)])
+
+        # THEN it exits with code 0
+        assert result.exit_code == 0
+
+    def test_missing_file_is_rejected(self, tmp_path) -> None:
+        # WHEN validate is invoked with a file that doesn't exist
+        result = self.runner.invoke(
+            process.app, ["validate", str(tmp_path / "missing.json")]
+        )
+
+        # THEN it exits with a usage error without running GX
+        assert result.exit_code == 2
+        self.mock_runner_cls.assert_not_called()

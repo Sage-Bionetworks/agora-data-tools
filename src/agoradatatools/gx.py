@@ -28,6 +28,7 @@ class GreatExpectationsRunner:
         report_file (str): Synapse ID of the GX report file.
         report_version (int): Version number of the GX report file.
         report_link (str): URL of the specific version of the GX report file.
+        local_report_path (str): Path to the copy of the GX report in the staging directory.
     """
 
     failures: bool = False
@@ -37,10 +38,11 @@ class GreatExpectationsRunner:
     report_file: Optional[str] = None
     report_version: Optional[int] = None
     report_link: Optional[str] = None
+    local_report_path: Optional[str] = None
 
     def __init__(
         self,
-        syn: Synapse,
+        syn: Optional[Synapse],
         dataset_path: str,
         dataset_name: str,
         staging_path: str,
@@ -302,14 +304,12 @@ class GreatExpectationsRunner:
             validator=validator,
         )
         checkpoint_result = checkpoint.run()
-        logger.info(
-            f"Data validation complete for {self.expectation_suite_name}. Uploading results to Synapse."
-        )
+        logger.info(f"Data validation complete for {self.expectation_suite_name}.")
         latest_results_path = self.get_results_path(checkpoint_result)
         self.set_warnings_and_failures(checkpoint_result)
 
         # Always write the report locally so it can be viewed without uploading.
-        self.write_report_to_staging(latest_results_path)
+        self.local_report_path = self.write_report_to_staging(latest_results_path)
 
         if self.upload_folder:
             self.upload_results_file_to_synapse(latest_results_path)
