@@ -283,12 +283,14 @@ def process_dataset(
         )
 
     gx_enabled = dataset_obj[dataset_name].get("gx_enabled", False)
+    gx_suite = dataset_obj[dataset_name].get("gx_suite", dataset_name)
 
     if gx_enabled:
         gx_runner = GreatExpectationsRunner(
             syn=syn,
             dataset_path=json_path,
             dataset_name=dataset_name,
+            expectation_suite_name=gx_suite,
             staging_path=staging_path,
             upload_folder=gx_folder if upload else None,
             nested_columns=(

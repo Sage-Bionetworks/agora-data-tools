@@ -61,6 +61,7 @@ class TestGreatExpectationsRunner:
         assert (
             self.good_runner.dataset_path == "./tests/test_assets/gx/metabolomics.json"
         )
+        assert self.good_runner.dataset_name == "metabolomics"
         assert self.good_runner.expectation_suite_name == "metabolomics"
         assert self.good_runner.staging_path == "./test_staging"
         assert self.good_runner.upload_folder == "test_folder"
@@ -82,6 +83,19 @@ class TestGreatExpectationsRunner:
         expected_end = os.path.join("agoradatatools", "great_expectations")
         result = self.good_runner._get_data_context_location()
         assert result.endswith(expected_end)
+
+    def test_explicit_expectation_suite_name_overrides_dataset_name(self, syn):
+        runner = GreatExpectationsRunner(
+            syn=syn,
+            dataset_path="./tests/test_assets/gx/metabolomics.json",
+            dataset_name="metabolomics",
+            expectation_suite_name="shared_suite",
+            staging_path="./test_staging",
+            upload_folder="test_folder",
+            nested_columns=None,
+        )
+        assert runner.dataset_name == "metabolomics"
+        assert runner.expectation_suite_name == "shared_suite"
 
     def test_check_if_expectation_suite_exists_returns_false_when_the_expectation_suite_does_not_exist(
         self,
