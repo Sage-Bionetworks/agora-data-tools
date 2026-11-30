@@ -1,8 +1,7 @@
-# Agora testing (preprod)
-destination: &dest syn17015333
-gx_folder:
-gx_table:
+destination: &dest syn12177492  # prod
 staging_path: ./staging/agora/csv
+gx_folder: syn52948668          # prod
+gx_table: syn60527066           # prod
 
 # Reusable file reference anchors used by datasets below.
 files:

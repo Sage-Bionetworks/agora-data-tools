@@ -1,17 +1,17 @@
-destination: &dest syn51498091
-gx_folder: syn59934608
-gx_table: syn71888382
+destination: &dest syn51498091 # preprod
 staging_path: ./staging/model-ad/csv
+gx_folder: syn59934608         # preprod
+gx_table: syn71888382          # preprod
 app_url: &url_prefix https://modeladexplorer.org/
 
 # Reusable file reference anchors used by datasets below.
 files:
   - &ui_config            { name: ui_config            , format: json  , id: syn73774525 }
-  - &disease_correlation  { name: disease_correlation  , format: json  , id: syn73774521  }
+  - &disease_correlation  { name: disease_correlation  , format: json  , id: syn73774521 }
   - &marmo_overview       { name: marmo_overview       , format: json  , id: syn76226134 }
-  - &model_overview       { name: model_overview       , format: json  , id: syn73774526  }
-  - &protein_de_aggregate { name: protein_de_aggregate , format: json  , id: syn76225990  }
-  - &rna_de_aggregate     { name: rna_de_aggregate     , format: json  , id: syn73774818  }
+  - &model_overview       { name: model_overview       , format: json  , id: syn73774526 }
+  - &protein_de_aggregate { name: protein_de_aggregate , format: json  , id: syn76225990 }
+  - &rna_de_aggregate     { name: rna_de_aggregate     , format: json  , id: syn73774818 }
 
 datasets:
   - disease_correlation_consensus_network_modules:

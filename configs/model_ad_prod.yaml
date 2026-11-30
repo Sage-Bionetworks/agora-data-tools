@@ -2,6 +2,7 @@ destination: &dest syn51498088   # prod
 staging_path: ./staging/model_ad
 gx_folder: syn63141014           # prod
 gx_table: syn71888383            # prod
+
 # Reusable file reference anchors used by datasets below.
 files:
   # Metadata & Configuration
