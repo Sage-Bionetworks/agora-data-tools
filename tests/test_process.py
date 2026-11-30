@@ -1930,6 +1930,37 @@ class TestValidateCLI:
         assert kwargs["nested_columns"] == ["biomarkers"]
         assert kwargs["staging_path"] == "./staging/model_ad"
 
+    def test_suite_and_config_together(self) -> None:
+        # GIVEN a config with datasets named after both the file and the requested suite
+        config = {
+            "staging_path": "./staging/model_ad",
+            "datasets": [
+                {"model_details": {"gx_nested_columns": ["biomarkers"]}},
+                {"model_overview": {"gx_nested_columns": ["columns"]}},
+            ],
+        }
+        with patch.object(utils, "_get_config", return_value=config):
+            # WHEN validate is invoked on model_details.json with both --suite and --config
+            result = self.runner.invoke(
+                process.app,
+                [
+                    "validate",
+                    str(self.data_file),
+                    "--suite",
+                    "model_overview",
+                    "--config",
+                    "path/to/config",
+                ],
+            )
+
+        # THEN it succeeds, and the suite and nested columns come from --suite's dataset, not the file name's
+        assert result.exit_code == 0
+        kwargs = self.mock_runner_cls.call_args.kwargs
+        assert kwargs["dataset_name"] == "model_overview"
+        assert kwargs["nested_columns"] == ["columns"]
+        assert kwargs["staging_path"] == "./staging/model_ad"
+        self.mock_runner.run.assert_called_once()
+
     def test_dataset_missing_from_config_is_rejected(self) -> None:
         # GIVEN a config without the dataset
         config = {"datasets": [{"gene_info": {}}]}
