@@ -1,21 +1,24 @@
 """
 Generically transforms "Comparison Tool" (CT) JSON datasets into their CSV export shape.
 
-Column order, column inclusion, and link-field handling are driven by the corresponding ui_config
+Column order and column inclusion are driven by the corresponding `ui_config`
 object, as specified by the `ui_config_page` & `ui_config_dropdown` transform parameters. This
 ensures that the csv files generated here align with the csv files that are dynamically generated
-by the corresponding CT at runtime.
+by the corresponding CT interface at runtime.
 
 For link type columns, any `link_text` or `link_url` values defined in `ui_config` are merged
 with the row-level values, with the row-level values taking precedence if both are populated.
-By default, the resolved `link_url` value is exported. Columns with the `link_external` type are
-exported as-is, while columns with the `link_internal` type are prepended with the `expansion_prefix`
-transform parameter to produce absolute, rather than relative, URLs. If a link type column's name is
-listed in the `link_text_fields` transform parameter, the `link_text` field is exported instead of the
-`link_url` for that column.
 
-Datasets with non-link type columns with nested fields that are configured for csv export must
-specify at least one field via the explode_fields transform parameter.
+By default, the resolved `link_url` value is exported. Columns with the `link_external` type are
+exported as-is, while columns with the `link_internal` type are prepended with the value of the
+`expansion_prefix` transform parameter to produce absolute, rather than relative, URLs.
+
+List a link type column's name in the `link_text_fields` transform parameter to export the resolved
+`link_text` instead of the `link_url` for that column.
+
+To export non-link type columns that contain nested fields, you must specify at least one nested field
+to export using the `explode_fields` transform parameter. The resulting csv will contain a row for each
+specified nested field.
 
 """
 
