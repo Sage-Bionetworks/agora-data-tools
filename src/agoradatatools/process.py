@@ -200,7 +200,9 @@ def upload_dataversion_metadata(
     )
 
 
-def _find_dataset(config: dict, dataset_name: str) -> dict:
+def _find_dataset(
+    config: dict[str, Any], dataset_name: str
+) -> dict[str, dict[str, Any]]:
     """Finds a dataset entry in a processing config.
 
     Args:
