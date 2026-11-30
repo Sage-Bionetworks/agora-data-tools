@@ -1,8 +1,9 @@
-destination: &dest syn12177492
+destination: &dest syn12177492  # prod
 staging_path: ./staging/agora
-gx_folder: syn52948668
-gx_table: syn60527066
+gx_folder: syn52948668          # prod
+gx_table: syn60527066           # prod
 team_images_id: syn12861877
+
 # Reusable file reference anchors used by datasets below.
 files:
   # Metadata & Configuration
