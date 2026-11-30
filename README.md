@@ -5,6 +5,7 @@
   - [Seqera Platform](#seqera-platform)
   - [Configuring Synapse Credentials](#configuring-synapse-credentials)
   - [Locally](#locally)
+    - [Validating an Existing File](#validating-an-existing-file)
     - [Updating Your Local Python Version](#updating-your-local-python-version)
     - [Troubleshooting](#troubleshooting)
   - [Docker](#docker)
@@ -96,6 +97,23 @@ Note: the `pipenv install` command should create a virtual environment, and `pip
     ```bash
     adt process configs/agora_preprod.yaml
     ```
+
+### Validating an Existing File
+
+To run a Great Expectations suite on a file you already have (e.g. while authoring a suite), without reprocessing:
+
+```bash
+# Suite defaults to the file name
+adt validate staging/nominated_drugs.json
+
+# Suites with nested columns need --config, which supplies the dataset's gx_nested_columns
+adt validate staging/model_details.json --config configs/model_ad_preprod.yaml
+
+# Use --suite when the file is named differently from its dataset
+adt validate staging/model_details_copy.json --suite model_details
+```
+
+`adt validate` works on local files only and never uploads anything. It prints any failures and warnings, writes the HTML report to `<staging_path>/gx_reports/<suite>.html`, and raises `ADTDataValidationError` (exit code 1) if any expectation fails.
 
 ### Updating Your Local Python Version
 
