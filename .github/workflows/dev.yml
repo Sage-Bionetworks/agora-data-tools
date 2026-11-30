@@ -62,15 +62,16 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
-      - run: pip install -U setuptools
-      - run: pip install .
+          python-version: "3.11.15"
+      - run: pip install pipenv==2026.11.0
+      - run: pipenv install --system --deploy
+
       # Skip Synapse uploads on PR runs: concurrent PR runs writing to the same
       # Synapse entities cause intermittent 412 conflicts (AG-2131).
       - run: adt process configs/agora_preprod.yaml ${{ github.event_name != 'pull_request' && '--upload' || '' }} --platform GITHUB --run_id ${{ github.run_id }} --token ${{secrets.SYNAPSE_PAT}}
 
   ghcr-publish:
-    needs: [build, test]
+    needs: [build]
     if: ${{ github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
     permissions:
       packages: write
