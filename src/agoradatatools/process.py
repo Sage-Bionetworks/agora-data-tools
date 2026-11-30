@@ -618,7 +618,7 @@ def process(
     run_id: str = run_id_opt,
     upload: bool = upload_opt,
     auth_token: str = synapse_auth_opt,
-    dataset: Optional[List[str]] = datasets_opt,
+    dataset: list[str] | None = datasets_opt,
     skip_manifest: bool = manifest_opt,
 ) -> None:
     """Process the configuration file and execute the data processing pipeline based on options.
@@ -629,7 +629,7 @@ def process(
         run_id (str): Run ID of the process. Used to identify the run in the GX table.
         upload (bool): Boolean value to toggle whether files will be uploaded to Synapse.
         auth_token (str): Synapse authentication token. Defaults to environment variable SYNAPSE_AUTH_TOKEN.
-        dataset (Optional[List[str]]): Name of a dataset to process. Can be specified multiple times or as a
+        dataset (list[str] | None): Name of a dataset to process. Can be specified multiple times or as a
             comma-separated list to process multiple datasets.
             If omitted, all datasets in the config are processed. (Optional, defaults to None)
         skip_manifest (bool): If True, skips uploading the data manifest and dataversion.json to Synapse.
@@ -716,8 +716,8 @@ validate_config_opt = Option(
 @app.command(name="validate")
 def validate_file(
     file_path: Path = validate_file_arg,
-    suite: Optional[str] = suite_opt,
-    config_path: Optional[str] = validate_config_opt,
+    suite: str | None = suite_opt,
+    config_path: str | None = validate_config_opt,
 ) -> None:
     """Run a Great Expectations suite on an existing local file. Nothing is uploaded to Synapse.
 
@@ -725,8 +725,8 @@ def validate_file(
 
     Args:
         file_path (Path): Path to the processed data file to validate.
-        suite (Optional[str]): Name of the GX expectation suite. Defaults to the file name without its extension.
-        config_path (Optional[str]): Path to the configuration file, used to look up `gx_nested_columns`
+        suite (str | None): Name of the GX expectation suite. Defaults to the file name without its extension.
+        config_path (str | None): Path to the configuration file, used to look up `gx_nested_columns`
             and `staging_path`.
     """
     suite_name = suite or file_path.stem
