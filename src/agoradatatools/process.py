@@ -230,7 +230,7 @@ def _get_gx_nested_columns(dataset_obj: dict[str, dict[str, Any]]) -> list[str] 
     Returns:
         The dataset's `gx_nested_columns`, or None if the dataset doesn't set them.
     """
-    dataset_name = list(dataset_obj.keys())[0]
+    dataset_name = next(iter(dataset_obj))
     return dataset_obj[dataset_name].get("gx_nested_columns")
 
 
@@ -254,7 +254,7 @@ def process_dataset(
     Returns:
         None if GX is not enabled. Otherwise, a DatasetReport object.
     """
-    dataset_name = list(dataset_obj.keys())[0]
+    dataset_name = next(iter(dataset_obj))
     dataset_report = DatasetReport(data_set=dataset_name)
     file_ids = []
 
