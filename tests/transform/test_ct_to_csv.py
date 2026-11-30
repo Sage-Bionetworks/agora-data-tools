@@ -85,7 +85,9 @@ class TestFlattenLinkField:
 
     def test_link_external_returns_merged_url_unchanged(self):
         result = ct_to_csv.flatten_link_field(
-            value={"link_url": "https://adknowledgeportal.synapse.org/Explore/Studies_row"},
+            value={
+                "link_url": "https://adknowledgeportal.synapse.org/Explore/Studies_row"
+            },
             ui_config_link_url="https://adknowledgeportal.synapse.org/Explore/Studies_ui_config",
             ui_config_link_text=None,
             ui_config_type="link_external",
@@ -173,17 +175,34 @@ class TestTransformCtToCsv:
             [
                 {
                     "page": "Differential Expression",
-                    "dropdowns": ["RNA - DIFFERENTIAL EXPRESSION", "Tissue - Hemibrain"],
+                    "dropdowns": [
+                        "RNA - DIFFERENTIAL EXPRESSION",
+                        "Tissue - Hemibrain",
+                    ],
                     "columns": [
-                        {"data_key": "gene_symbol", "type": "primary", "is_exported": True},
-                        {"data_key": "model_group", "type": "text", "is_exported": False},
+                        {
+                            "data_key": "gene_symbol",
+                            "type": "primary",
+                            "is_exported": True,
+                        },
+                        {
+                            "data_key": "model_group",
+                            "type": "text",
+                            "is_exported": False,
+                        },
                         {"data_key": "model_type", "type": "text", "is_exported": True},
                     ],
                 }
             ]
         )
         source = pd.DataFrame(
-            [{"gene_symbol": "APOE", "model_group": "5XFAD", "model_type": "Familial AD"}]
+            [
+                {
+                    "gene_symbol": "APOE",
+                    "model_group": "5XFAD",
+                    "model_type": "Familial AD",
+                }
+            ]
         )
         result = ct_to_csv.transform_ct_to_csv(
             datasets={"ui_config": ui_config, "rna_de_aggregate": source},
@@ -197,16 +216,30 @@ class TestTransformCtToCsv:
             [
                 {
                     "page": "Differential Expression",
-                    "dropdowns": ["RNA - DIFFERENTIAL EXPRESSION", "Tissue - Hemibrain"],
+                    "dropdowns": [
+                        "RNA - DIFFERENTIAL EXPRESSION",
+                        "Tissue - Hemibrain",
+                    ],
                     "columns": [
-                        {"data_key": "gene_symbol", "type": "primary", "is_exported": True},
+                        {
+                            "data_key": "gene_symbol",
+                            "type": "primary",
+                            "is_exported": True,
+                        },
                     ],
                 },
                 {
                     "page": "Differential Expression",
-                    "dropdowns": ["PROTEIN - DIFFERENTIAL EXPRESSION", "Tissue - Hemibrain"],
+                    "dropdowns": [
+                        "PROTEIN - DIFFERENTIAL EXPRESSION",
+                        "Tissue - Hemibrain",
+                    ],
                     "columns": [
-                        {"data_key": "display_symbol", "type": "primary", "is_exported": True},
+                        {
+                            "data_key": "display_symbol",
+                            "type": "primary",
+                            "is_exported": True,
+                        },
                     ],
                 },
             ]
@@ -224,9 +257,16 @@ class TestTransformCtToCsv:
             [
                 {
                     "page": "Differential Expression",
-                    "dropdowns": ["RNA - DIFFERENTIAL EXPRESSION", "Tissue - Hemibrain"],
+                    "dropdowns": [
+                        "RNA - DIFFERENTIAL EXPRESSION",
+                        "Tissue - Hemibrain",
+                    ],
                     "columns": [
-                        {"data_key": "name", "type": "link_internal", "is_exported": True},
+                        {
+                            "data_key": "name",
+                            "type": "link_internal",
+                            "is_exported": True,
+                        },
                     ],
                 }
             ]
@@ -261,7 +301,13 @@ class TestTransformCtToCsv:
             ]
         )
         source = pd.DataFrame(
-            [{"study_data": {"link_url": "https://adknowledgeportal.synapse.org/...?Study=syn61849889_row"}}]
+            [
+                {
+                    "study_data": {
+                        "link_url": "https://adknowledgeportal.synapse.org/...?Study=syn61849889_row"
+                    }
+                }
+            ]
         )
         result = ct_to_csv.transform_ct_to_csv(
             datasets={"ui_config": ui_config, "marmo_overview": source},
@@ -335,7 +381,9 @@ class TestTransformCtToCsv:
                 # explode_fields intentionally omitted
             )
 
-    def test_heat_map_column_with_is_exported_false_does_not_require_explode_fields(self):
+    def test_heat_map_column_with_is_exported_false_does_not_require_explode_fields(
+        self,
+    ):
         ui_config = _ui_config_df(
             [
                 {
