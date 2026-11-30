@@ -58,8 +58,14 @@ def flatten_link_field(
         specified after value resolution.
     """
     row = value if isinstance(value, dict) else {}
-    link_url = row.get("link_url") if row.get("link_url") is not None else ui_config_link_url
-    link_text = row.get("link_text") if row.get("link_text") is not None else ui_config_link_text
+    link_url = (
+        row.get("link_url") if row.get("link_url") is not None else ui_config_link_url
+    )
+    link_text = (
+        row.get("link_text")
+        if row.get("link_text") is not None
+        else ui_config_link_text
+    )
 
     if force_link_text:
         return link_text
@@ -162,7 +168,9 @@ def transform_ct_to_csv(
     source_df = datasets[source_key]
 
     columns = _get_ui_config_columns(ui_config_df, ui_config_page, ui_config_dropdown)
-    link_columns = {col["data_key"]: col for col in columns if col.get("type") in _LINK_TYPES}
+    link_columns = {
+        col["data_key"]: col for col in columns if col.get("type") in _LINK_TYPES
+    }
 
     if any(col.get("type") in _EXPLODE_TYPES for col in columns) and not explode_fields:
         raise ValueError(
