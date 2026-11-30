@@ -357,6 +357,50 @@ class TestTransformCtToCsv:
                 ui_config_page="Nonexistent Page",
             )
 
+    def test_missing_ui_config_dataset_raises(self):
+        source = pd.DataFrame([{"name": "LOAD2"}])
+        with pytest.raises(ValueError):
+            ct_to_csv.transform_ct_to_csv(
+                datasets={"model_overview": source},
+                ui_config_page="Mouse Model Overview",
+            )
+
+    def test_more_than_two_datasets_raises(self):
+        ui_config = _ui_config_df(
+            [{"page": "Mouse Model Overview", "dropdowns": [], "columns": []}]
+        )
+        source = pd.DataFrame([{"name": "LOAD2"}])
+        extra = pd.DataFrame([{"name": "LOAD2"}])
+        with pytest.raises(ValueError):
+            ct_to_csv.transform_ct_to_csv(
+                datasets={
+                    "ui_config": ui_config,
+                    "model_overview": source,
+                    "extra_dataset": extra,
+                },
+                ui_config_page="Mouse Model Overview",
+            )
+
+    def test_link_text_fields_entry_not_a_link_column_raises(self):
+        ui_config = _ui_config_df(
+            [
+                {
+                    "page": "Mouse Model Overview",
+                    "dropdowns": [],
+                    "columns": [
+                        {"data_key": "name", "type": "primary", "is_exported": True},
+                    ],
+                }
+            ]
+        )
+        source = pd.DataFrame([{"name": "LOAD2"}])
+        with pytest.raises(ValueError):
+            ct_to_csv.transform_ct_to_csv(
+                datasets={"ui_config": ui_config, "model_overview": source},
+                ui_config_page="Mouse Model Overview",
+                link_text_fields=["name"],  # not a link column
+            )
+
     def test_heat_map_column_without_explode_fields_raises(self):
         ui_config = _ui_config_df(
             [
