@@ -159,12 +159,20 @@ def transform_ct_to_csv(
         pd.DataFrame: The reshaped CSV-ready DataFrame, in ui_config-derived column order.
 
     Raises:
-        ValueError: If no ui_config entry matches (`ui_config_page`, `ui_config_dropdown`), or
-            if the matched page has a column to explode (type in `_EXPLODE_TYPES`) but
-            `explode_fields` is empty.
+        ValueError:
+            - If `datasets` doesn't contain exactly `"ui_config"` and one other entry
+            - If no ui_config entry matches (`ui_config_page`, `ui_config_dropdown`)
+            - If the matched ui_config has a column to explode but `explode_fields` is empty
+            - If a `link_text_fields` entry isn't a `link_internal`/`link_external` column on the matched ui_config
     """
     explode_fields = list(explode_fields or [])
     link_text_fields = set(link_text_fields or [])
+
+    if "ui_config" not in datasets or len(datasets) != 2:
+        raise ValueError(
+            'transform_ct_to_csv requires exactly two datasets: "ui_config" and the dataset\'s '
+            f"own JSON source. Found: {sorted(datasets.keys())}."
+        )
 
     ui_config_df = datasets["ui_config"]
     source_key = next(key for key in datasets if key != "ui_config")
@@ -174,6 +182,14 @@ def transform_ct_to_csv(
     link_columns = {
         col["data_key"]: col for col in columns if col.get("type") in _LINK_TYPES
     }
+
+    unknown_link_text_fields = link_text_fields - link_columns.keys()
+    if unknown_link_text_fields:
+        raise ValueError(
+            f"link_text_fields {sorted(unknown_link_text_fields)} are not link_internal/"
+            f"link_external columns on the matched ui_config page (page={ui_config_page!r}, "
+            f"dropdown={ui_config_dropdown!r}). Available link columns: {sorted(link_columns)}."
+        )
 
     if any(col.get("type") in _EXPLODE_TYPES for col in columns) and not explode_fields:
         raise ValueError(
