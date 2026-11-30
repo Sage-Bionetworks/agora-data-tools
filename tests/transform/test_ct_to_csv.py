@@ -335,7 +335,7 @@ class TestTransformCtToCsv:
                 # explode_fields intentionally omitted
             )
 
-    def test_heat_map_column_with_is_exported_false_does_not_require_explode_fields(self):g
+    def test_heat_map_column_with_is_exported_false_does_not_require_explode_fields(self):
         ui_config = _ui_config_df(
             [
                 {
