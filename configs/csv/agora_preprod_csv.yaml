@@ -2,6 +2,7 @@ destination: &dest syn17015333  # preprod
 staging_path: ./staging/agora/csv
 gx_folder: syn52948670          # preprod
 gx_table: syn60527065           # preprod
+team_images_id: syn12861877
 
 # Reusable file reference anchors used by datasets below.
 files:
