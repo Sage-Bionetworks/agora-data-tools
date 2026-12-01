@@ -139,6 +139,44 @@ class TestGreatExpectationsRunner:
             )
             assert result == expected
 
+    def test_get_results_path_uses_dataset_and_suite_name_when_they_differ(self, syn):
+        runner = GreatExpectationsRunner(
+            syn=syn,
+            dataset_path="./tests/test_assets/gx/metabolomics.json",
+            dataset_name="metabolomics",
+            expectation_suite_name="custom_suite",
+            staging_path="./test_staging",
+            upload_folder="test_folder",
+            nested_columns=None,
+        )
+        expected = (
+            runner.validations_path
+            + f"/test/path/to/{runner.dataset_name}_{runner.expectation_suite_name}.html"
+        )
+        mocked_checkpoint_result = mock.create_autospec(CheckpointResult)
+        mocked_validation_result_identifier = mock.create_autospec(
+            ValidationResultIdentifier(
+                expectation_suite_identifier="test_expectation_suite_identifier",
+                run_id="test_run_id",
+                batch_identifier="test_batch_identifier",
+            )
+        )
+        mocked_checkpoint_result.list_validation_result_identifiers.return_value = [
+            mocked_validation_result_identifier
+        ]
+        with patch.object(
+            mocked_validation_result_identifier,
+            "to_tuple",
+            return_value=("test", "path", "to", "file"),
+        ), patch.object(shutil, "copy") as patch_copy:
+            result = runner.get_results_path(mocked_checkpoint_result)
+            patch_copy.assert_called_once_with(
+                runner.validations_path + "/test/path/to/file.html",
+                runner.validations_path
+                + f"/test/path/to/{runner.dataset_name}_{runner.expectation_suite_name}.html",
+            )
+            assert result == expected
+
     def test_write_report_to_staging(self):
         results_path = "/path/to/validations/metabolomics.html"
         expected_dir = os.path.join(self.good_runner.staging_path, "gx_reports")
