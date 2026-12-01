@@ -8,9 +8,10 @@
 #      - Extract all unique variants and their locations from these files
 #   3. Read and clean up Ensembl source data
 #      - Map each gene to a single canonical transcript
-#      - Subset the GTF data to protein-coding genes only, plus transcript-level
-#        items (TES/TSS, exons, UTRs) from canonical transcripts only
-#   4. Create the `chromosome_features` file (all protein-coding genes)
+#      - Subset the GTF data to genes, plus transcript-level items (TES/TSS,
+#        exons, UTRs) from canonical transcripts only
+#   4. Create the `chromosome_features` file (all genes with variant data, plus
+#      variant coordinates)
 #      - Stack gene locations and variant locations into one data frame
 #      - Create the nested `location` object for each item and write to JSON
 #   5. Create the `gene_structure` file
@@ -38,7 +39,7 @@
 #   {
 #     "type": "variant",
 #     "variant_id": "rs112618790",
-#     "location": { "chromosome": "1", "start": 841851, "end": 841852 }
+#     "location": { "chromosome": "1", "start": 841852, "end": 841852 }
 #   }
 #
 # JSON file structure for gene_structure:
@@ -53,7 +54,7 @@
 #     { "type": "utr", "utr_type": "3'", "start": 50958524, "end": 50958532 },
 #     { "type": "exon", "start": 50958363, "end": 50958532 },
 #     ... # Any number of exons
-#     { "type": "variant", "variant_id": "rs75765064", "start": 50895416, "end": 50895417 },
+#     { "type": "variant", "variant_id": "rs75765064", "start": 50895417, "end": 50895417 },
 #     ... # Any number of variants
 #   ]
 # }
@@ -63,7 +64,21 @@ library(dplyr)
 library(stringr)
 library(synapser)
 library(jsonlite)
+library(yaml)
 
+# Set to FALSE to disable upload to source file directory
+UPLOAD_TO_SYNAPSE <- TRUE
+
+# xQTL Explorer Source Data folder
+UPLOAD_SYNID <- "syn75312280"
+
+# GitHub link to this script for provenance
+github_url <- paste0(
+  "https://github.com/Sage-Bionetworks/agora-data-tools/blob/dev/data_analysis",
+  "/xqtl/build_chromosome_gene_structure_source.R"
+)
+
+# Assumes working directory is the main agora-data-tools folder
 dir_input <- file.path("data_analysis", "xqtl", "input")
 dir_output <- file.path("data_analysis", "xqtl", "output")
 
@@ -89,6 +104,12 @@ gene_info_file <- file.path(dir_input, basename(gene_info_url))
 transcript_info_url <- "https://ftp.ensembl.org/pub/release-104/mysql/homo_sapiens_core_104_38/transcript.txt.gz"
 transcript_info_file <- file.path(dir_input, basename(transcript_info_url))
 
+# Ensembl ID -> gene symbol map file on Synapse
+# Assumes working directory is main agora-data-tools folder
+cfg <- read_yaml(file.path("configs", "xqtl_prod.yaml"), eval.expr = TRUE)
+id_map_entry <- which(sapply(cfg$files, "[[", "name") == "ens_to_symbol_map")
+id_map_synid <- cfg$files[[id_map_entry]]$id
+
 if (!file.exists(gtf_file)) {
   download.file(gtf_url, gtf_file, method = "curl")
 }
@@ -101,18 +122,20 @@ if (!file.exists(transcript_info_file)) {
   download.file(transcript_info_url, transcript_info_file, method = "curl")
 }
 
+# Custom gene symbol -> Ensembl ID map file
+synLogin(silent = TRUE)
+id_map_file <- synGet(id_map_synid, downloadLocation = dir_input)$path
+
 
 # 2. Download eQTL subclass results files --------------------------------------
 
-synLogin(silent = TRUE)
-
-# Only download and read the files that end in "with_pvalue"
+# Only download and read the files that end in "with_pvalue_filter"
 all_files <- synGetChildren("syn78321269", includeTypes = list("file"))$asList()
 file_names <- sapply(all_files, "[[", "name")
-ids <- sapply(all_files[grepl("_with_pvalue", all_files)], "[[", "id")
+ids <- sapply(all_files[grepl("_with_pvalue_filter", all_files)], "[[", "id")
 
-# Check: half of the files in 'all_files' should be 'with_pvalue' files.
-stopifnot(length(ids) == length(all_files) / 2)
+# Check: 1/3 of the files in 'all_files' should be 'with_pvalue_filter' files.
+stopifnot(length(ids) == length(all_files) / 3)
 
 # This will take several minutes: there are ~500 files to download. Each file
 # has different subsets of all possible variants, so we need to read every file
@@ -145,8 +168,13 @@ variants <- lapply(chromosomes, function(chr) {
 })
 
 variants <- do.call(rbind, variants) |>
-  mutate(chromosome = as.character(chromosome),
-         type = "variant")
+  mutate(
+    chromosome = as.character(chromosome),
+    type = "variant",
+    # Add +1 to each start coordinate to convert from 0-based to 1-based coords.
+    # "end" is already (start + 1) and doesn't need adjustment.
+    start = start + 1
+  )
 
 
 # 3. Read Ensembl source files -------------------------------------------------
@@ -175,23 +203,35 @@ stopifnot(nrow(distinct(canonical_transcripts)) == nrow(canonical_transcripts))
 stopifnot(!duplicated(canonical_transcripts$gene_id))
 stopifnot(!duplicated(canonical_transcripts$transcript_id))
 
+# Custom Ensembl ID -> gene symbol map ensures unique gene symbols
+ens_id_map <- read.csv(id_map_file) |>
+  dplyr::rename(gene_symbol = hgnc_symbol) |>
+  select(ensembl_gene_id, gene_symbol)
+
 # GTF for Ensembl release 104
 gtf <- rtracklayer::import(gtf_file, format = "gtf") |>
-  # Remove pseudogenes and mitochondrial rRNA and tRNA
-  #subset(!grepl("pseudogene", gene_biotype)) |>
-  #subset(!grepl("^Mt_", gene_biotype)) |>
-
   # Subset to genes, or transcript-related items from canonical transcripts only
   subset(type == "gene" |
     transcript_id %in% canonical_transcripts$transcript_id)
 
 # Rename some fields
 gtf$ensembl_gene_id <- gtf$gene_id
-gtf$gene_symbol <- gtf$gene_name
 gtf$chromosome <- as.character(seqnames(gtf))
 
+# Pull in symbols from the symbol map to ensure uniqueness
+gtf$gene_symbol <- dplyr::recode_values(
+  gtf$gene_id,
+  from = ens_id_map$ensembl_gene_id,
+  to = ens_id_map$gene_symbol
+)
+
+# Check: all gene symbols should be unique
+stopifnot(
+  length(unique(gtf$ensembl_gene_id)) == length(unique(gtf$gene_symbol))
+)
+
 # Check: all genes we care about should be in canonical_transcripts
-stopifnot(gtf$gene_id %in% canonical_transcripts$gene_id)
+stopifnot(gtf$ensembl_gene_id %in% canonical_transcripts$gene_id)
 
 # Check: all gene symbols in "variants" should exist in the GTF
 stopifnot(unique(variants$gene_symbol) %in% unique(gtf$gene_symbol))
@@ -203,8 +243,9 @@ gtf_cols <- c(
 
 # 4. Chromosome features JSON --------------------------------------------------
 
-# Gene locations
+# Gene locations -- only for genes that have variant data
 genes_df <- subset(gtf, type == "gene") |>
+  subset(gene_symbol %in% variants$gene_symbol) |>
   as.data.frame() |>
   select(all_of(gtf_cols), type) |>
   mutate(strand = ifelse(strand == "+", "positive", "negative"))
@@ -229,18 +270,30 @@ chr_final <- arrange(chr_final, chromosome, start, end) |>
   # Put "type" first
   relocate(type)
 
-write_json(chr_final,
-  file.path(dir_output, "chromosome_features.json"),
-  pretty = TRUE
-)
+chr_features_file <- file.path(dir_output, "chromosome_features.json")
+write_json(chr_final, chr_features_file, pretty = TRUE)
+
+if (UPLOAD_TO_SYNAPSE) {
+  syn_file <- File(chr_features_file, parent = UPLOAD_SYNID)
+  syn_file <- synStore(
+    syn_file,
+    forceVersion = FALSE,
+    used = c(id_map_synid, gtf_url),
+    executed = github_url
+  )
+}
 
 
 # 5. Gene structure file -------------------------------------------------------
 
 # 5a: The gene structure file will contain info from canonical transcripts only,
 # from only the genes that have associated variants
-# WARNING: the variants df has ~700 symbols that aren't present in the GTF
 gtf <- subset(gtf, gene_symbol %in% variants$gene_symbol)
+
+# Check: the gtf subset should contain all symbols that exist in the variants,
+# and only those symbols
+stopifnot(variants$gene_symbol %in% gtf$gene_symbol)
+stopifnot(gtf$gene_symbol %in% variants$gene_symbol)
 
 
 ## 5b. TSS and TES -------------------------------------------------------------
@@ -253,9 +306,17 @@ transcripts <- subset(gtf, type == "transcript")
 stopifnot(length(transcripts) == length(unique(transcripts$transcript_id)))
 
 tss_df <- as.data.frame(transcripts) |>
-  select(all_of(gtf_cols)) |>
+  select(all_of(gtf_cols))|>
 
-  # Move start and end columns into long format
+  # Move start and end columns into long format so we have two rows per
+  # transcript: one for the start site and one for the end site, renaming the
+  # coordinates for both to "start":
+  #   ... ensembl_gene_id    start    end
+  #   ... ENSG000001         10       20
+  # becomes
+  #   ... ensembl_gene_id    type     start
+  #   ... ENSG000001         "start"  10
+  #   ... ENSG000001         "end"    20
   tidyr::pivot_longer(
     cols = c(start, end),
     names_to = "type",
@@ -278,15 +339,20 @@ tss_df <- as.data.frame(transcripts) |>
 # Check: There shouldn't be any NULL types
 stopifnot(!is.null(tss_df$type))
 
+# Check: There should be exactly two sites per gene
+stopifnot(table(tss_df$ensembl_gene_id) == 2)
+
 
 ## 5c. Exons -------------------------------------------------------------------
 
+# Keep as a GRanges object so we can do overlap checks
 exons <- subset(gtf, type == "exon")
 
 # Check: there shouldn't be any overlapping exon regions in a given gene
 exons_by_gene <- split(exons, exons$gene_id)
 stopifnot(lengths(exons_by_gene) == lengths(reduce(exons_by_gene)))
 
+# Convert to df with the correct columns
 exons_df <- as.data.frame(exons) |>
   select(all_of(gtf_cols), type)
 
@@ -325,11 +391,8 @@ stopifnot(!is.null(utrs_df$utr_type))
 gene_struct <- purrr::list_rbind(list(tss_df, exons_df, utrs_df)) |>
   mutate(strand = ifelse(strand == "+", "positive", "negative"))
 
-# Pull Ensembl gene IDs into the variants df -- will also remove any variants
-# whose gene symbol does not match what is in the GTF
-var_struct <- merge(variants,
-                    select(genes_df, ensembl_gene_id, gene_symbol),
-                    by = "gene_symbol")
+# Pull Ensembl gene IDs into the variants df
+var_struct <- merge(variants, ens_id_map, by = "gene_symbol")
 
 # Create the "item" structure as a column of data frames so it is written as
 # a nested structure
@@ -349,7 +412,23 @@ gene_struct_final <- gene_struct_final |>
   ) |>
   arrange(ensembl_gene_id)
 
-write_json(gene_struct_final,
-  file.path(dir_output, "gene_structure.json"),
-  pretty = TRUE
+# Check: All variant gene symbols should be present in the gene struct
+stopifnot(variants$gene_symbol %in% gene_struct_final$gene_symbol)
+
+# Check: There should be exactly one row per gene
+stopifnot(
+  nrow(gene_struct_final) == length(unique(gene_struct_final$ensembl_gene_id))
 )
+
+gene_structure_file <- file.path(dir_output, "gene_structure.json")
+write_json(gene_struct_final, gene_structure_file, pretty = TRUE)
+
+if (UPLOAD_TO_SYNAPSE) {
+  syn_file <- File(gene_structure_file, parent = UPLOAD_SYNID)
+  syn_file <- synStore(
+    syn_file,
+    forceVersion = FALSE,
+    used = c(id_map_synid, gtf_url, gene_info_url, transcript_info_url),
+    executed = github_url
+  )
+}

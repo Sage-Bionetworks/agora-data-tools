@@ -7,6 +7,9 @@ gx_table: syn74766241          # preprod
 files:
   # Metadata & Configuration
   - &ui_config                    { name: ui_config                    , format: json , id: syn77143753 }
+  - &ens_to_symbol_map            { name: ens_to_symbol_map            , format: json , id: syn78854995.1 }
+  - &chromosome_features          { name: chromosome_features          , format: json , id: syn78404149.5 }
+  - &gene_structure               { name: gene_structure               , format: json , id: syn77351874.5 }
   # QTL Results
   # Expression Results
 
