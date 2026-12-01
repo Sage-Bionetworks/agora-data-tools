@@ -124,7 +124,10 @@ class GreatExpectationsRunner:
             *original_results_path_items,
         )
 
-        report_name = self.dataset_name + ".html"
+        if self.dataset_name == self.expectation_suite_name:
+            report_name = self.dataset_name + ".html"
+        else:
+            report_name = f"{self.dataset_name}_{self.expectation_suite_name}.html"
         new_results_path_items = original_results_path_items
         new_results_path_items[-1] = report_name
         new_results_path = os.path.join(
