@@ -137,7 +137,10 @@ def df_to_csv(df: pd.DataFrame, staging_path: str, filename: str) -> str:
     instead of 2009/<NA>. Any float64 column whose non-null values are all whole numbers
     is cast to nullable "Int64" before writing, so such fields export as "2009" rather than
     "2009.0". Columns with genuine fractional values (e.g. correlation scores) are left
-    untouched, since not every value in those columns is a whole number.
+    untouched, since not every value in those columns is a whole number. A whole-number
+    float column is only cast if every one of its values also fits in a signed 64-bit
+    integer; if any single value is out of that range (e.g. 1e20), the entire column is
+    left as float64 rather than raising on the cast.
 
     Args:
         df (pd.DataFrame): DataFrame to be converted to a csv file
@@ -152,7 +155,12 @@ def df_to_csv(df: pd.DataFrame, staging_path: str, filename: str) -> str:
     for column in df.columns:
         if pd.api.types.is_float_dtype(df[column]):
             non_null = df[column].dropna()
-            if not non_null.empty and (non_null % 1 == 0).all():
+            if (
+                not non_null.empty
+                and (non_null % 1 == 0).all()
+                and (non_null >= -(2**63)).all()
+                and (non_null < 2**63).all()
+            ):
                 df[column] = df[column].astype("Int64")
 
     # Only touch columns that actually contain list values, rather than mapping over the
