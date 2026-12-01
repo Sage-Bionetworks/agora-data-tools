@@ -229,6 +229,24 @@ class TestDFToCSV:
         assert pd.isna(written_csv.loc[1, "correlation"])
         os.remove("./staging/test.csv")
 
+    def test_df_to_csv_leaves_out_of_int64_range_whole_number_float_column_unchanged(
+        self,
+    ):
+        """A whole-number float column outside the signed 64-bit integer range (e.g. 1e20)
+        must not be cast to Int64, since that cast raises rather than producing a valid CSV."""
+        mock.patch.stopall()  # undo the mocked to_csv from setup_method for this test
+        df = pd.DataFrame(
+            {
+                "name": ["LOAD2", "LOAD1"],
+                "big_number": pd.array([1e20, float("nan")], dtype="float64"),
+            }
+        )
+        load.df_to_csv(df=df, staging_path="./staging", filename="test.csv")
+        written_csv = pd.read_csv("./staging/test.csv")
+        assert written_csv.loc[0, "big_number"] == 1e20
+        assert pd.isna(written_csv.loc[1, "big_number"])
+        os.remove("./staging/test.csv")
+
 
 class TestDictToJSON:
     df_dict = {"a": "b", "c": {"d": "e"}}
