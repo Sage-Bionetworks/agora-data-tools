@@ -186,10 +186,16 @@ class TestDFToCSV:
             }
         )
         load.df_to_csv(df=df, staging_path="./staging", filename="test.csv")
-        written_csv = pd.read_csv("./staging/test.csv")
+        with open("./staging/test.csv") as f:
+            written_text = f.read()
         # A plain int (not "2009.0") confirms the nullable Int64 dtype survived the
-        # list-join step for the unrelated "programs" column.
-        assert written_csv.loc[0, "year_of_first_approval"] == 2009
+        # list-join step for the unrelated "programs" column. Checking the raw text (not a
+        # value parsed back via pd.read_csv) matters here: read_csv would infer "2009.0"
+        # back to the float 2009.0, which compares equal to 2009 and would mask a
+        # regression that reintroduced the trailing ".0".
+        assert "2009.0" not in written_text
+        assert "2009" in written_text
+        written_csv = pd.read_csv("./staging/test.csv")
         assert pd.isna(written_csv.loc[1, "year_of_first_approval"])
         assert written_csv.loc[1, "programs"] == "ACTDRx AD,TREAT-AD"
         os.remove("./staging/test.csv")
