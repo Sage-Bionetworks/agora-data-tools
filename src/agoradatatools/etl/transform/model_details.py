@@ -30,6 +30,12 @@ REQUIRED_INPUT = {
         "dataset_name",
         "evidence_type",
     ],
+    "genotype_label_map": [
+        "model",
+        "model_group",
+        "display_label",
+        "result_order",
+    ],
     "biomarkers": [
         "name",
         "evidence_type",
