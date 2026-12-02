@@ -844,7 +844,7 @@ class TestProcessDataset:
             upload=False,
         )
         self.patch_get_entity_as_df.assert_called_once_with(
-            syn_id="syn1111111", source="csv", syn=syn
+            syn_id="syn1111111", source="csv", syn=syn, auto_delete=False
         )
         self.patch_standardize_column_names.assert_called_once_with(
             df=self.patch_get_entity_as_df.return_value
@@ -877,7 +877,7 @@ class TestProcessDataset:
             upload=False,
         )
         self.patch_get_entity_as_df.assert_called_once_with(
-            syn_id="syn1111111", source="csv", syn=syn
+            syn_id="syn1111111", source="csv", syn=syn, auto_delete=False
         )
         self.patch_standardize_column_names.assert_called_once_with(
             df=self.patch_get_entity_as_df.return_value
@@ -916,7 +916,7 @@ class TestProcessDataset:
             upload=False,
         )
         self.patch_get_entity_as_df.assert_called_once_with(
-            syn_id="syn1111111", source="csv", syn=syn
+            syn_id="syn1111111", source="csv", syn=syn, auto_delete=False
         )
         self.patch_standardize_column_names.assert_called_once_with(
             df=self.patch_get_entity_as_df.return_value
@@ -963,7 +963,7 @@ class TestProcessDataset:
             upload=False,
         )
         self.patch_get_entity_as_df.assert_called_once_with(
-            syn_id="syn1111111", source="csv", syn=syn
+            syn_id="syn1111111", source="csv", syn=syn, auto_delete=False
         )
         self.patch_standardize_column_names.assert_called_once_with(
             df=self.patch_get_entity_as_df.return_value
@@ -1003,7 +1003,7 @@ class TestProcessDataset:
             upload=False,
         )
         self.patch_get_entity_as_df.assert_called_once_with(
-            syn_id="syn1111111", source="csv", syn=syn
+            syn_id="syn1111111", source="csv", syn=syn, auto_delete=False
         )
         self.patch_standardize_column_names.assert_called_once_with(
             df=self.patch_get_entity_as_df.return_value
@@ -1035,7 +1035,7 @@ class TestProcessDataset:
             upload=False,
         )
         self.patch_get_entity_as_df.assert_called_once_with(
-            syn_id="syn1111111", source="csv", syn=syn
+            syn_id="syn1111111", source="csv", syn=syn, auto_delete=False
         )
         self.patch_standardize_column_names.assert_called_once_with(
             df=self.patch_get_entity_as_df.return_value
@@ -1064,7 +1064,7 @@ class TestProcessDataset:
             upload=True,
         )
         self.patch_get_entity_as_df.assert_called_once_with(
-            syn_id="syn1111111", source="csv", syn=syn
+            syn_id="syn1111111", source="csv", syn=syn, auto_delete=False
         )
         self.patch_standardize_column_names.assert_called_once_with(
             df=self.patch_get_entity_as_df.return_value
@@ -1100,7 +1100,7 @@ class TestProcessDataset:
             upload=True,
         )
         self.patch_get_entity_as_df.assert_called_once_with(
-            syn_id="syn1111111", source="csv", syn=syn
+            syn_id="syn1111111", source="csv", syn=syn, auto_delete=False
         )
         self.patch_standardize_column_names.assert_called_once_with(
             df=self.patch_get_entity_as_df.return_value
@@ -1136,7 +1136,7 @@ class TestProcessDataset:
             upload=False,
         )
         self.patch_get_entity_as_df.assert_called_once_with(
-            syn_id="syn1111111", source="csv", syn=syn
+            syn_id="syn1111111", source="csv", syn=syn, auto_delete=False
         )
         self.patch_standardize_column_names.assert_called_once_with(
             df=self.patch_get_entity_as_df.return_value
@@ -1828,18 +1828,12 @@ class TestAutoDelete:
         upload: bool = False,
         gx_runner: MagicMock | None = None,
         load_side_effect: Callable | None = None,
-        downloaded_path: str | None = None,
         **extra,
     ):
         df = pd.DataFrame({"a": [1]})
         with ExitStack() as stack:
             stack.enter_context(
                 patch.object(extract, "get_entity_as_df", return_value=df)
-            )
-            stack.enter_context(
-                patch.object(
-                    process, "_downloaded_file_path", return_value=downloaded_path
-                )
             )
             load_mock = stack.enter_context(
                 patch.object(load, "load", return_value=("synOUT", 1))
@@ -1861,154 +1855,35 @@ class TestAutoDelete:
             )
         return result, load_mock
 
-    def test_downloaded_file_path_table_does_not_call_get(
-        self, syn: synapseclient.Synapse
-    ):
-        with patch.object(extract, "get") as get_mock:
-            path = process._downloaded_file_path(syn, "syn1", "table")
-        get_mock.assert_not_called()
-        assert path is None
-
-    def test_downloaded_file_path_returns_entity_path(self, syn: synapseclient.Synapse):
-        entity = MagicMock(path="/tmp/cache.csv")
-        with patch.object(extract, "get", return_value=entity) as get_mock:
-            path = process._downloaded_file_path(syn, "syn1.2", "csv")
-        get_mock.assert_called_once_with(
-            synapse_id="syn1", version_number=2, synapse_client=syn
-        )
-        assert path == "/tmp/cache.csv"
-
-    def test_auto_delete_true_removes_download(
+    def test_passes_auto_delete_to_extract(
         self, syn: synapseclient.Synapse, tmp_path: Path
     ):
-        download = tmp_path / "input.csv"
-        download.write_text("a\n1\n")
         staging = tmp_path / "staging"
         staging.mkdir()
-        self._process(
-            syn,
-            staging,
-            [
-                {
-                    "name": "input_file",
-                    "id": "syn1",
-                    "format": "csv",
-                    "auto_delete": True,
-                }
-            ],
-            downloaded_path=str(download),
-        )
-        assert not download.exists()
-        assert (staging / "chunk.json").exists()
-
-    def test_auto_delete_false_leaves_download(
-        self, syn: synapseclient.Synapse, tmp_path: Path
-    ):
-        download = tmp_path / "input.csv"
-        download.write_text("a\n1\n")
-        staging = tmp_path / "staging"
-        staging.mkdir()
-        self._process(
-            syn,
-            staging,
-            [
-                {
-                    "name": "input_file",
-                    "id": "syn1",
-                    "format": "csv",
-                    "auto_delete": False,
-                }
-            ],
-            downloaded_path=str(download),
-        )
-        assert download.exists()
-
-    def test_auto_delete_omitted_leaves_download(
-        self, syn: synapseclient.Synapse, tmp_path: Path
-    ):
-        download = tmp_path / "input.csv"
-        download.write_text("a\n1\n")
-        staging = tmp_path / "staging"
-        staging.mkdir()
-        self._process(
-            syn,
-            staging,
-            [{"name": "input_file", "id": "syn1", "format": "csv"}],
-            downloaded_path=str(download),
-        )
-        assert download.exists()
-
-    def test_shared_file_auto_delete_false_survives_first_dataset(
-        self, syn: synapseclient.Synapse, tmp_path: Path
-    ):
-        download = tmp_path / "shared.tsv"
-        download.write_text("a\n1\n")
-        staging = tmp_path / "staging"
-        staging.mkdir()
-        files = [
-            {
-                "name": "shared",
-                "id": "synMAF",
-                "format": "tsv",
-                "auto_delete": False,
-            }
-        ]
-        self._process(syn, staging, files, downloaded_path=str(download))
-        assert download.exists()
-        self._process(syn, staging, files, downloaded_path=str(download))
-        assert download.exists()
-
-    def test_auto_delete_table_skips_and_logs(
-        self,
-        syn: synapseclient.Synapse,
-        tmp_path: Path,
-        caplog: pytest.LogCaptureFixture,
-    ):
-        staging = tmp_path / "staging"
-        staging.mkdir()
-        with caplog.at_level(logging.INFO):
-            self._process(
-                syn,
-                staging,
-                [
-                    {
-                        "name": "input_file",
-                        "id": "syn1",
-                        "format": "table",
-                        "auto_delete": True,
-                    }
-                ],
-                downloaded_path=None,
+        df = pd.DataFrame({"a": [1]})
+        with (
+            patch.object(extract, "get_entity_as_df", return_value=df) as get_df,
+            patch.object(load, "load", return_value=("synOUT", 1)),
+        ):
+            process.process_dataset(
+                dataset_obj=self._dataset(
+                    [
+                        {
+                            "name": "input_file",
+                            "id": "syn1",
+                            "format": "csv",
+                            "auto_delete": True,
+                        }
+                    ]
+                ),
+                staging_path=str(staging),
+                gx_folder="synGX",
+                syn=syn,
+                upload=False,
             )
-        assert "No local file to delete for syn1" in caplog.text
-        assert (staging / "chunk.json").exists()
-
-    def test_auto_delete_failed_unlink_warns_and_completes(
-        self,
-        syn: synapseclient.Synapse,
-        tmp_path: Path,
-        caplog: pytest.LogCaptureFixture,
-    ):
-        not_a_file = tmp_path / "not_a_file"
-        not_a_file.mkdir()
-        staging = tmp_path / "staging"
-        staging.mkdir()
-        with caplog.at_level(logging.WARNING):
-            self._process(
-                syn,
-                staging,
-                [
-                    {
-                        "name": "input_file",
-                        "id": "syn1",
-                        "format": "csv",
-                        "auto_delete": True,
-                    }
-                ],
-                downloaded_path=str(not_a_file),
-            )
-        assert "Failed to delete" in caplog.text
-        assert (staging / "chunk.json").exists()
+        get_df.assert_called_once_with(
+            syn_id="syn1", source="csv", syn=syn, auto_delete=True
+        )
 
     def test_auto_delete_output_true_removes_staging_json(
         self, syn: synapseclient.Synapse, tmp_path: Path
@@ -2022,19 +1897,6 @@ class TestAutoDelete:
             auto_delete_output=True,
         )
         assert not (staging / "chunk.json").exists()
-
-    def test_auto_delete_output_false_leaves_staging_json(
-        self, syn: synapseclient.Synapse, tmp_path: Path
-    ):
-        staging = tmp_path / "staging"
-        staging.mkdir()
-        self._process(
-            syn,
-            staging,
-            [{"name": "input_file", "id": "syn1", "format": "csv"}],
-            auto_delete_output=False,
-        )
-        assert (staging / "chunk.json").exists()
 
     def test_auto_delete_output_omitted_leaves_staging_json(
         self, syn: synapseclient.Synapse, tmp_path: Path

@@ -22,33 +22,6 @@ logger = logging.getLogger(__name__)
 DATA_MANIFEST_FILENAME = "data_manifest.csv"
 
 
-def _downloaded_file_path(
-    syn: synapseclient.Synapse, entity_id: str, source: str
-) -> str | None:
-    """Return the local cache path of a downloaded file, or None for a table."""
-    if source == "table":
-        return None
-    parts = entity_id.split(".")
-    synapse_id = parts[0]
-    version = int(parts[1]) if len(parts) > 1 else None
-    entity = extract.get(
-        synapse_id=synapse_id, version_number=version, synapse_client=syn
-    )
-    path = getattr(entity, "path", None)
-    return path if isinstance(path, str) and path else None
-
-
-def _delete_local_file(path: str | None, label: str) -> None:
-    """Unlink a local file. Missing path is a skip. Unlink errors are warnings."""
-    if not path:
-        logger.info("No local file to delete for %s", label)
-        return
-    try:
-        Path(path).unlink()
-    except OSError as exc:
-        logger.warning("Failed to delete %s (%s): %s", path, label, exc)
-
-
 def check_provenance_id_file_id_consistency(
     provenance_ids: list[str], file_ids: list[str]
 ) -> None:
@@ -256,11 +229,12 @@ def process_dataset(
         entity_name = entity["name"]
         file_ids.append(entity_id)
 
-        df = extract.get_entity_as_df(syn_id=entity_id, source=entity_format, syn=syn)
-        if entity.get("auto_delete", False):
-            _delete_local_file(
-                _downloaded_file_path(syn, entity_id, entity_format), entity_id
-            )
+        df = extract.get_entity_as_df(
+            syn_id=entity_id,
+            source=entity_format,
+            syn=syn,
+            auto_delete=entity.get("auto_delete", False),
+        )
         df = utils.standardize_column_names(df=df)
         df = utils.standardize_values(df=df)
         raw_entities[entity_name] = df
@@ -315,65 +289,65 @@ def process_dataset(
         )
 
     gx_enabled = dataset_obj[dataset_name].get("gx_enabled", False)
-    auto_delete_output = dataset_obj[dataset_name].get("auto_delete_output", False)
 
-    try:
-        if gx_enabled:
-            gx_runner = GreatExpectationsRunner(
+    if gx_enabled:
+        gx_runner = GreatExpectationsRunner(
+            syn=syn,
+            dataset_path=json_path,
+            dataset_name=dataset_name,
+            staging_path=staging_path,
+            upload_folder=gx_folder if upload else None,
+            nested_columns=(
+                dataset_obj[dataset_name]["gx_nested_columns"]
+                if "gx_nested_columns" in dataset_obj[dataset_name].keys()
+                else None
+            ),
+        )
+        gx_runner.run()
+
+        dataset_report.set_attributes(
+            gx_report_file=gx_runner.report_file,
+            gx_report_version=gx_runner.report_version,
+            gx_report_link=DatasetReport.format_link(
+                syn_id=gx_runner.report_file, version=gx_runner.report_version
+            ),
+            gx_failures=gx_runner.failures,
+            gx_failure_message=gx_runner.failure_message,
+            gx_warnings=gx_runner.warnings,
+            gx_warning_message=gx_runner.warning_message,
+        )
+
+        if upload and not gx_runner.failures:
+            file_id, file_version = load.load(
+                file_path=json_path,
+                provenance=provenance_ids,
+                destination=dataset_obj[dataset_name]["destination"],
                 syn=syn,
-                dataset_path=json_path,
-                dataset_name=dataset_name,
-                staging_path=staging_path,
-                upload_folder=gx_folder if upload else None,
-                nested_columns=(
-                    dataset_obj[dataset_name]["gx_nested_columns"]
-                    if "gx_nested_columns" in dataset_obj[dataset_name].keys()
-                    else None
-                ),
             )
-            gx_runner.run()
 
             dataset_report.set_attributes(
-                gx_report_file=gx_runner.report_file,
-                gx_report_version=gx_runner.report_version,
-                gx_report_link=DatasetReport.format_link(
-                    syn_id=gx_runner.report_file, version=gx_runner.report_version
+                adt_output_file=file_id,
+                adt_output_version=file_version,
+                adt_output_link=DatasetReport.format_link(
+                    syn_id=file_id, version=file_version
                 ),
-                gx_failures=gx_runner.failures,
-                gx_failure_message=gx_runner.failure_message,
-                gx_warnings=gx_runner.warnings,
-                gx_warning_message=gx_runner.warning_message,
             )
 
-            if upload and not gx_runner.failures:
-                file_id, file_version = load.load(
-                    file_path=json_path,
-                    provenance=provenance_ids,
-                    destination=dataset_obj[dataset_name]["destination"],
-                    syn=syn,
-                )
+    elif upload:
+        file_id, file_version = load.load(
+            file_path=json_path,
+            provenance=provenance_ids,
+            destination=dataset_obj[dataset_name]["destination"],
+            syn=syn,
+        )
 
-                dataset_report.set_attributes(
-                    adt_output_file=file_id,
-                    adt_output_version=file_version,
-                    adt_output_link=DatasetReport.format_link(
-                        syn_id=file_id, version=file_version
-                    ),
-                )
-            return dataset_report
+    if dataset_obj[dataset_name].get("auto_delete_output"):
+        try:
+            Path(json_path).unlink()
+        except OSError as exc:
+            logger.warning("Failed to delete %s: %s", json_path, exc)
 
-        else:
-            if upload:
-                file_id, file_version = load.load(
-                    file_path=json_path,
-                    provenance=provenance_ids,
-                    destination=dataset_obj[dataset_name]["destination"],
-                    syn=syn,
-                )
-            return None
-    finally:
-        if auto_delete_output:
-            _delete_local_file(json_path, dataset_name)
+    return dataset_report if gx_enabled else None
 
 
 def create_data_manifest(
