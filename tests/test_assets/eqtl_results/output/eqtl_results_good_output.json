@@ -1,0 +1,89 @@
+[
+  {
+    "variant": "rs1",
+    "variant_location": {
+      "chr": "1",
+      "start": 101,
+      "end": 101
+    },
+    "effect_direction": "Up",
+    "gene_symbol": "GENEA",
+    "ensembl_gene_id": "ENSG00000000001",
+    "gene_location": {
+      "chr": "1",
+      "start": 10,
+      "end": 20
+    },
+    "beta": "0.5",
+    "beta_numeric": 0.5,
+    "assoc_p_val": "1.0",
+    "assoc_p_val_numeric": 0.0,
+    "maf": "0.1",
+    "maf_numeric": 0.1,
+    "minor_allele": "G",
+    "reference_allele": "A",
+    "cell_type_id": "astro",
+    "cell_class": "Astrocyte",
+    "cell_class_short": "Astro",
+    "cell_subclass": "Astrocyte",
+    "cell_subclass_short": "Astro"
+  },
+  {
+    "variant": "rs2",
+    "variant_location": {
+      "chr": "1",
+      "start": 201,
+      "end": 201
+    },
+    "effect_direction": "Down",
+    "gene_symbol": "GENEB",
+    "ensembl_gene_id": "ENSG00000000002",
+    "gene_location": {
+      "chr": "X",
+      "start": 30,
+      "end": 40
+    },
+    "beta": "-8.61179e-18",
+    "beta_numeric": -8.61179e-18,
+    "assoc_p_val": "2.4626685703e-23",
+    "assoc_p_val_numeric": -22.608594032243364,
+    "maf": "0.25",
+    "maf_numeric": 0.25,
+    "minor_allele": "T",
+    "reference_allele": "C",
+    "cell_type_id": "astro",
+    "cell_class": "Astrocyte",
+    "cell_class_short": "Astro",
+    "cell_subclass": "Astrocyte",
+    "cell_subclass_short": "Astro"
+  },
+  {
+    "variant": "rs3",
+    "variant_location": {
+      "chr": "1",
+      "start": 301,
+      "end": 301
+    },
+    "effect_direction": "None",
+    "gene_symbol": "GENEA",
+    "ensembl_gene_id": "ENSG00000000001",
+    "gene_location": {
+      "chr": "1",
+      "start": 10,
+      "end": 20
+    },
+    "beta": "0.0",
+    "beta_numeric": 0.0,
+    "assoc_p_val": "0.5",
+    "assoc_p_val_numeric": -0.3010299956639812,
+    "maf": "0.3",
+    "maf_numeric": 0.3,
+    "minor_allele": "A",
+    "reference_allele": "G",
+    "cell_type_id": "astro",
+    "cell_class": "Astrocyte",
+    "cell_class_short": "Astro",
+    "cell_subclass": "Astrocyte",
+    "cell_subclass_short": "Astro"
+  }
+]
