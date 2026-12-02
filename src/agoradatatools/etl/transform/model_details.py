@@ -22,6 +22,11 @@ from agoradatatools.etl.transform.transform_utils.model_ad_transform_utils impor
     process_genetic_modifications,
     zero_pad_jax_ids,
 )
+from agoradatatools.etl.transform.transform_utils.model_ad_expression_utils import (
+    build_model_to_model_group_lookup,
+    determine_result_order,
+    prepare_genotype_label_map,
+)
 
 REQUIRED_INPUT = {
     "model_genetic_modifications": GENETIC_MODIFICATIONS_REQUIRED_COLUMNS,
@@ -117,6 +122,19 @@ def transform_model_details(
     grouped_biomarkers = immunohisto_transform(datasets, dataset_name="biomarkers")
     grouped_pathology = immunohisto_transform(datasets, dataset_name="pathology")
 
+    # Map each model to its model_group's ordered display labels (every label in the
+    # group), for the result_order.
+    genotype_label_map_df = prepare_genotype_label_map(datasets["genotype_label_map"])
+    model_to_group = build_model_to_model_group_lookup(genotype_label_map_df)
+    order_by_group = {
+        model_group: determine_result_order(group_df)
+        for model_group, group_df in genotype_label_map_df.groupby("model_group")
+    }
+    result_order_by_model = {
+        model: order_by_group[model_group]
+        for model, model_group in model_to_group.items()
+    }
+
     # Convert matching controls and aliases from comma-delimited strings to lists
     for col_name in ["matched_controls", "aliases"]:
         model_metadata_df[col_name] = model_metadata_df[col_name].apply(
@@ -140,6 +158,12 @@ def transform_model_details(
         # Process the biomarkers and pathology datasets for this model
         model_biomarkers = [x for x in grouped_biomarkers if x["name"] == model_name]
         model_pathology = [x for x in grouped_pathology if x["name"] == model_name]
+
+        # Add model's result_order onto every biomarkers/pathology entry, if result_order
+        # is available.
+        result_order = result_order_by_model.get(model_name, [])
+        for entry in model_biomarkers + model_pathology:
+            entry["result_order"] = result_order
 
         # Build the complete model entry
         model_entry = {
