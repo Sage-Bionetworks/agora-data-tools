@@ -31,9 +31,19 @@ def test_read_tsv_into_df():
     with patch.object(pd, "read_csv", return_value=pd.DataFrame()) as patch_pd_read_csv:
         df = extract.read_tsv_into_df(tsv_path="./tests/test_assets/test_file.tsv")
         patch_pd_read_csv.assert_called_once_with(
-            "./tests/test_assets/test_file.tsv", sep="\t"
+            "./tests/test_assets/test_file.tsv", sep="\t", float_precision="round_trip"
         )
         assert isinstance(df, pd.DataFrame)
+
+
+def test_read_tsv_into_df_reads_floats_exactly(tmp_path):
+    # beta, z and p_value strings from the xQTL eQTL sample file (syn78770673) that the
+    # default pandas parser does not read as the nearest float
+    values = ["-8.61179E-18", "-0.00448550930442192", "2.4626685703e-23"]
+    tsv_path = tmp_path / "test_file.tsv"
+    tsv_path.write_text("beta\tz\tp_value\n" + "\t".join(values) + "\n")
+    df = extract.read_tsv_into_df(tsv_path=str(tsv_path))
+    assert df.iloc[0].tolist() == [float(value) for value in values]
 
 
 def test_read_table_into_df(syn):

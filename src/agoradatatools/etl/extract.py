@@ -116,7 +116,7 @@ def read_tsv_into_df(tsv_path: str) -> pd.DataFrame:
     """
 
     _assert_path_matches_format(tsv_path, "tsv")
-    return pd.read_csv(tsv_path, sep="\t")
+    return pd.read_csv(tsv_path, sep="\t", float_precision="round_trip")
 
 
 def read_table_into_df(table_id: str, syn: synapseclient.Synapse) -> pd.DataFrame:
