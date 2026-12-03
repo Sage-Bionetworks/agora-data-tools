@@ -659,6 +659,46 @@ class TestTransformCtToCsv:
 
     # --- Step 5: building the output column order ---
 
+    def test_column_order_spans_non_first_matching_entry(self):
+        """Defensive regression test, not a response to an observed real ui_config shape: this
+        fixture gives the first matching entry zero dynamic columns, with the heat_map column only
+        declared in the second. If column order must not come from ui_config_entries[0] alone, or the
+        entire heatmap/measurement block would be silently dropped from the output even though its
+        values are computed per-record."""
+        ui_config = _ui_config_df(
+            [
+                {
+                    "page": "Disease Correlation",
+                    "dropdowns": ["CONSENSUS NETWORK MODULES", "Cluster A"],
+                    "columns": [
+                        {"data_key": "name", "type": "primary", "is_exported": True},
+                    ],
+                },
+                {
+                    "page": "Disease Correlation",
+                    "dropdowns": ["CONSENSUS NETWORK MODULES", "Cluster B"],
+                    "columns": [
+                        {"data_key": "name", "type": "primary", "is_exported": True},
+                        {"data_key": "IFG", "type": "heat_map", "is_exported": True},
+                    ],
+                },
+            ]
+        )
+        source = pd.DataFrame(
+            [{"name": "LOAD2", "ifg": {"correlation": 0.5, "adj_p_val": 0.01}}]
+        )
+        result = ct_to_csv.transform_ct_to_csv(
+            datasets={"ui_config": ui_config, "disease_correlation": source},
+            ui_config_page="Disease Correlation",
+            ui_config_dropdown="CONSENSUS NETWORK MODULES",
+            explode_fields=["correlation", "adj_p_val"],
+        )
+        assert list(result.columns) == ["name", "heat_map", "correlation", "adj_p_val"]
+        assert len(result) == 1
+        assert result.iloc[0]["heat_map"] == "IFG"
+        assert result.iloc[0]["correlation"] == 0.5
+        assert result.iloc[0]["adj_p_val"] == 0.01
+
     def test_explode_column_name_can_be_set_explicitly(self):
         ui_config = _ui_config_df(
             [
@@ -1138,6 +1178,7 @@ class TestTransformCtToCsv:
             result.iloc[0]["study_data"]
             == "https://adknowledgeportal.synapse.org/Explore/Studies?Study=syn123"
         )
+
     def test_link_text_fields_export_link_text(self):
         ui_config = _ui_config_df(
             [
@@ -1226,4 +1267,3 @@ class TestTransformCtToCsv:
             expansion_prefix="https://modeladexplorer.org/",
         )
         assert result.iloc[0]["name"] == "LOAD2"
-
