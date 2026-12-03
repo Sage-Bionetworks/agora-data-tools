@@ -50,7 +50,20 @@ from typing import Any, Dict, List, Optional
 
 import pandas as pd
 
-from agoradatatools.etl.utils import standardize_column_name
+from agoradatatools.etl.utils import (
+    check_required_datasets_and_columns,
+    standardize_column_name,
+)
+
+# All ct_to_csv datasets require these ui_config columns; the columns in the
+# input CT datasets (JSON) vary so we don't attempt input data validation.
+REQUIRED_INPUT = {
+    "ui_config": [
+        "page",
+        "dropdowns",
+        "columns"
+    ],
+}
 
 _LINK_TYPES = ("link_internal", "link_external")
 _EXPLODE_TYPES = ("heat_map",)
@@ -210,6 +223,7 @@ def transform_ct_to_csv(
     link_text_fields: Optional[List[str]] = None,
     expansion_prefix: str = "",
     explode_column_name: Optional[str] = None,
+    required_input: Dict[str, List[str]] = REQUIRED_INPUT,
 ) -> pd.DataFrame:
     """Reshapes a CT dataset's JSON output into its CSV export shape, driven by ui_config.
 
@@ -257,12 +271,14 @@ def transform_ct_to_csv(
         explode_column_name: Output column name for the column that contains each
             exploded column's name (e.g. brain region, module name, or age time point). Defaults
             to the exploded column's ui_config `type` (e.g. "heat_map").
+        required_input: Required datasets and columns (overridable in tests).
 
     Returns:
         pd.DataFrame: The reshaped CSV-ready DataFrame, in ui_config-derived column order.
 
     Raises:
         ValueError: If `datasets` doesn't contain exactly `"ui_config"` and one other entry
+        ValueError: If `ui_config` is missing its `page`, `dropdowns`, or `columns` column
         ValueError: If no ui_config entry matches (`ui_config_page`, `ui_config_dropdown`)
         ValueError: If `ui_config_dropdown` is None but the page has entries with different dropdowns
         ValueError: If a `link_text_fields` entry isn't a `link_internal`/`link_external` column on the matched ui_config
@@ -278,6 +294,7 @@ def transform_ct_to_csv(
             'transform_ct_to_csv requires exactly two datasets: "ui_config" and the dataset\'s '
             f"own JSON source. Found: {sorted(datasets.keys())}."
         )
+    check_required_datasets_and_columns(datasets, required_input)
 
     ui_config_df = datasets["ui_config"]
     source_key = next(key for key in datasets if key != "ui_config")
