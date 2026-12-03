@@ -114,6 +114,11 @@ def transform_model_details(
     Raises:
         ValueError: If required datasets are missing or if required columns are missing from any dataset.
     """
+    # Undo the column rename for genotype_label_map to preserve the 'model' column.
+    datasets["genotype_label_map"] = datasets["genotype_label_map"].rename(
+        columns={"name": "model"}
+    )
+
     check_required_datasets_and_columns(datasets, required_input)
     check_column_rules(datasets, COLUMN_RULES)
 
