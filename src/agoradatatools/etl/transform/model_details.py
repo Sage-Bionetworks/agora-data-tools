@@ -70,6 +70,17 @@ COLUMN_RULES = {
 }
 
 
+def add_result_order(entries: list[dict], result_order: list[str]) -> None:
+    """
+    Add 'result_order' to each entry, placing it before 'data' so metadata is easy
+    to scan without scrolling past a potentially large 'data' list.
+    """
+    for entry in entries:
+        data = entry.pop("data")
+        entry["result_order"] = result_order
+        entry["data"] = data
+
+
 def transform_model_details(
     datasets: dict[str, pd.DataFrame],
     required_input: dict[str, list[str]] = REQUIRED_INPUT,
@@ -162,8 +173,7 @@ def transform_model_details(
         # Add model's result_order onto every biomarkers/pathology entry, if result_order
         # is available.
         result_order = result_order_by_model.get(model_name, [])
-        for entry in model_biomarkers + model_pathology:
-            entry["result_order"] = result_order
+        add_result_order(model_biomarkers + model_pathology, result_order)
 
         # Build the complete model entry
         model_entry = {
