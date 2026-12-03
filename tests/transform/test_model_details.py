@@ -121,6 +121,17 @@ class TestTransformModelDetails:
             # as the good test output
             "model_details_transform_good_test_output.json",
         ),
+        (
+            # Pass with a model missing from genotype_label_map
+            {
+                "biomarkers": "model_details_biomarkers_good_test_input.csv",
+                "model_genetic_modifications": "model_details_model_genetic_modifications_good_test_input.csv",
+                "model_metadata": "model_details_model_metadata_good_test_input.csv",
+                "pathology": "model_details_pathology_good_test_input.csv",
+                "genotype_label_map": "model_details_genotype_label_map_missing_model_test_input.csv",
+            },
+            "model_details_transform_missing_label_map_model_output.json",
+        ),
     ]
     pass_test_ids = [
         "Pass with good test data",
@@ -129,6 +140,7 @@ class TestTransformModelDetails:
         "Pass with empty biomarkers and pathology",
         "Pass with extra columns",
         "Pass with extra models in model_genetic_modifications, biomarkers, and pathology source files",
+        "Pass with a model missing from genotype_label_map",
     ]
     fail_test_data = [
         (
