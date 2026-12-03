@@ -6,6 +6,7 @@ import pytest
 
 from agoradatatools.etl.transform.model_details import (
     REQUIRED_INPUT,
+    add_result_order,
     transform_model_details,
 )
 
@@ -25,6 +26,28 @@ def _load_test_measure_order_config():
         columns={"key": "dataset_name", "items": "evidence_type"}
     )
     return config_df
+
+
+class TestAddResultOrder:
+    def test_add_result_order_placed_before_data(self):
+        """
+        'result_order' is inserted directly before 'data' rather than
+        appended after it.
+        """
+        entries = [{"name": "3xTg-AD", "data": []}]
+        add_result_order(entries, ["B6129", "3xTg-AD"])
+
+        assert list(entries[0].keys()) == ["name", "result_order", "data"]
+
+    def test_add_result_order_missing_genotype_label_map_adds_empty_list(self):
+        """
+        An empty 'result_order' list is added when the genotype_label_map
+        is missing for a model.
+        """
+        entries = [{"data": []}]
+        add_result_order(entries, [])
+
+        assert entries[0]["result_order"] == []
 
 
 class TestTransformModelDetails:
