@@ -2,7 +2,7 @@ destination: &dest syn51498091 # preprod
 staging_path: ./staging/model_ad/csv
 gx_folder: syn59934608         # preprod
 gx_table: syn71888382          # preprod
-app_base_url: &app_base_url https://modeladexplorer.org/
+app_base_url: &app_base_url https://stage.modeladexplorer.org/
 
 # Reusable file reference anchors used by datasets below.
 files:
