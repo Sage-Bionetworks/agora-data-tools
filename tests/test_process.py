@@ -19,7 +19,6 @@ from agoradatatools.constants import Platform
 from agoradatatools.gx import GreatExpectationsRunner
 import synapseclient
 
-
 STAGING_PATH = "./staging"
 GX_FOLDER = "test_folder"
 
@@ -314,31 +313,41 @@ class TestGetProvenanceIds:
 
 class TestProcessProvenance:
     def setup_method(self):
-        self.patch_get_entity_as_df = patch.object(
+        # patch.object(...).start() returns the mock, not the patcher -- keep each patcher too,
+        # since only the patcher's own .stop() actually undoes the patch (calling .stop() on the
+        # mock is a silent no-op, as MagicMock accepts any attribute access).
+        self._get_entity_as_df_patcher = patch.object(
             extract, "get_entity_as_df", return_value=pd.DataFrame
-        ).start()
-        self.patch_standardize_column_names = patch.object(
+        )
+        self.patch_get_entity_as_df = self._get_entity_as_df_patcher.start()
+        self._standardize_column_names_patcher = patch.object(
             utils, "standardize_column_names", return_value=pd.DataFrame
-        ).start()
-        self.patch_standardize_values = patch.object(
+        )
+        self.patch_standardize_column_names = (
+            self._standardize_column_names_patcher.start()
+        )
+        self._standardize_values_patcher = patch.object(
             utils, "standardize_values", return_value=pd.DataFrame
-        ).start()
-        self.patch_df_to_json = patch.object(
+        )
+        self.patch_standardize_values = self._standardize_values_patcher.start()
+        self._df_to_json_patcher = patch.object(
             load, "df_to_json", return_value="path/to/json"
-        ).start()
-        self.patch_dict_to_json = patch.object(
+        )
+        self.patch_df_to_json = self._df_to_json_patcher.start()
+        self._dict_to_json_patcher = patch.object(
             load, "dict_to_json", return_value="path/to/json"
-        ).start()
-        self.patch_load = patch.object(load, "load", return_value=("syn123", 1)).start()
+        )
+        self.patch_dict_to_json = self._dict_to_json_patcher.start()
+        self._load_patcher = patch.object(load, "load", return_value=("syn123", 1))
+        self.patch_load = self._load_patcher.start()
 
     def teardown_method(self):
-        self.patch_get_entity_as_df.stop()
-        self.patch_standardize_column_names.stop()
-        self.patch_standardize_values.stop()
-        self.patch_df_to_json.stop()
-        self.patch_dict_to_json.stop()
-        self.patch_load.stop()
-        mock.patch.stopall()
+        self._get_entity_as_df_patcher.stop()
+        self._standardize_column_names_patcher.stop()
+        self._standardize_values_patcher.stop()
+        self._df_to_json_patcher.stop()
+        self._dict_to_json_patcher.stop()
+        self._load_patcher.stop()
 
     def test_upload_data_without_provenance(
         self, syn: synapseclient.Synapse, dataset_object_no_provenance: dict[str, Any]
@@ -684,15 +693,22 @@ class TestUploadManifestAndDataversion:
 
     @pytest.fixture(scope="function", autouse=True)
     def setup_method(self):
-        self.patch_upload_dataversion_metadata = patch.object(
+        # patch.object(...).start() returns the mock, not the patcher -- keep each patcher too,
+        # since only the patcher's own .stop() actually undoes the patch (calling .stop() on the
+        # mock is a silent no-op, as MagicMock accepts any attribute access).
+        self._upload_dataversion_metadata_patcher = patch.object(
             process, "upload_dataversion_metadata", return_value=None
-        ).start()
-        self.patch_load = patch.object(
+        )
+        self.patch_upload_dataversion_metadata = (
+            self._upload_dataversion_metadata_patcher.start()
+        )
+        self._load_patcher = patch.object(
             load, "load", return_value=(self.file_id, self.file_version)
-        ).start()
+        )
+        self.patch_load = self._load_patcher.start()
         yield
-        self.patch_upload_dataversion_metadata.stop()
-        self.patch_load.stop()
+        self._upload_dataversion_metadata_patcher.stop()
+        self._load_patcher.stop()
 
     def test_upload_manifest_and_dataversion(self, syn: synapseclient.Synapse) -> None:
         """Test that upload_manifest_and_dataversion calls load.load and upload_dataversion_metadata with correct arguments."""
@@ -799,60 +815,75 @@ class TestProcessDataset:
     }
 
     def setup_method(self):
-        self.patch_get_entity_as_df = patch.object(
+        # patch.object(...).start() returns the mock, not the patcher -- keep each patcher too,
+        # since only the patcher's own .stop() actually undoes the patch (calling .stop() on the
+        # mock is a silent no-op, as MagicMock accepts any attribute access).
+        self._get_entity_as_df_patcher = patch.object(
             extract, "get_entity_as_df", return_value=pd.DataFrame
-        ).start()
-        self.patch_standardize_column_names = patch.object(
+        )
+        self.patch_get_entity_as_df = self._get_entity_as_df_patcher.start()
+        self._standardize_column_names_patcher = patch.object(
             utils, "standardize_column_names", return_value=pd.DataFrame
-        ).start()
-        self.patch_standardize_values = patch.object(
+        )
+        self.patch_standardize_column_names = (
+            self._standardize_column_names_patcher.start()
+        )
+        self._standardize_values_patcher = patch.object(
             utils, "standardize_values", return_value=pd.DataFrame
-        ).start()
-        self.patch_rename_columns = patch.object(
+        )
+        self.patch_standardize_values = self._standardize_values_patcher.start()
+        self._rename_columns_patcher = patch.object(
             utils, "rename_columns", return_value=pd.DataFrame
-        ).start()
-        self.patch_df_to_json = patch.object(
+        )
+        self.patch_rename_columns = self._rename_columns_patcher.start()
+        self._df_to_json_patcher = patch.object(
             load, "df_to_json", return_value="path/to/json"
-        ).start()
-        self.patch_df_to_csv = patch.object(
+        )
+        self.patch_df_to_json = self._df_to_json_patcher.start()
+        self._df_to_csv_patcher = patch.object(
             load, "df_to_csv", return_value="path/to/csv"
-        ).start()
-        self.patch_load = patch.object(load, "load", return_value=("syn123", 1)).start()
-        self.patch_custom_transform = patch.object(
+        )
+        self.patch_df_to_csv = self._df_to_csv_patcher.start()
+        self._load_patcher = patch.object(load, "load", return_value=("syn123", 1))
+        self.patch_load = self._load_patcher.start()
+        self._custom_transform_patcher = patch.object(
             process, "apply_custom_transformations", return_value=pd.DataFrame()
-        ).start()
-        self.patch_dict_to_json = patch.object(
+        )
+        self.patch_custom_transform = self._custom_transform_patcher.start()
+        self._dict_to_json_patcher = patch.object(
             load, "dict_to_json", return_value="path/to/json"
-        ).start()
-        self.patch_list_to_json = patch.object(
+        )
+        self.patch_dict_to_json = self._dict_to_json_patcher.start()
+        self._list_to_json_patcher = patch.object(
             load, "list_to_json", return_value="path/to/json"
-        ).start()
-        self.patch_gx_runner_run = patch.object(
+        )
+        self.patch_list_to_json = self._list_to_json_patcher.start()
+        self._gx_runner_run_patcher = patch.object(
             GreatExpectationsRunner,
             "run",
-        ).start()
-        self.patch_set_attributes = patch.object(
-            DatasetReport, "set_attributes"
-        ).start()
-        self.patch_format_link = patch.object(
+        )
+        self.patch_gx_runner_run = self._gx_runner_run_patcher.start()
+        self._set_attributes_patcher = patch.object(DatasetReport, "set_attributes")
+        self.patch_set_attributes = self._set_attributes_patcher.start()
+        self._format_link_patcher = patch.object(
             DatasetReport, "format_link", return_value="test_link"
-        ).start()
+        )
+        self.patch_format_link = self._format_link_patcher.start()
 
     def teardown_method(self):
-        self.patch_get_entity_as_df.stop()
-        self.patch_standardize_column_names.stop()
-        self.patch_standardize_values.stop()
-        self.patch_rename_columns.stop()
-        self.patch_df_to_json.stop()
-        self.patch_df_to_csv.stop()
-        self.patch_load.stop()
-        self.patch_custom_transform.stop()
-        self.patch_dict_to_json.stop()
-        self.patch_list_to_json.stop()
-        self.patch_gx_runner_run.stop()
-        self.patch_set_attributes.stop()
-        self.patch_format_link.stop()
-        mock.patch.stopall()
+        self._get_entity_as_df_patcher.stop()
+        self._standardize_column_names_patcher.stop()
+        self._standardize_values_patcher.stop()
+        self._rename_columns_patcher.stop()
+        self._df_to_json_patcher.stop()
+        self._df_to_csv_patcher.stop()
+        self._load_patcher.stop()
+        self._custom_transform_patcher.stop()
+        self._dict_to_json_patcher.stop()
+        self._list_to_json_patcher.stop()
+        self._gx_runner_run_patcher.stop()
+        self._set_attributes_patcher.stop()
+        self._format_link_patcher.stop()
 
     def test_process_dataset_upload_false_gx_not_specified(
         self, syn: synapseclient.Synapse

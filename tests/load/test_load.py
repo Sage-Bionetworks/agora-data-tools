@@ -145,12 +145,14 @@ class TestDFToJSON:
 
 class TestDFToCSV:
     def setup_method(self):
-        self.patch_to_csv = patch.object(
-            pd.DataFrame, "to_csv", return_value=dict()
-        ).start()
+        # patch.object(...).start() returns the mock, not the patcher -- keep the patcher itself
+        # too, since only the patcher's own .stop() actually undoes the patch (calling .stop() on
+        # the mock is a silent no-op, as MagicMock accepts any attribute access).
+        self._to_csv_patcher = patch.object(pd.DataFrame, "to_csv", return_value=dict())
+        self.patch_to_csv = self._to_csv_patcher.start()
 
     def teardown_method(self):
-        mock.patch.stopall()
+        self._to_csv_patcher.stop()
 
     def test_df_to_csv_success(self):
         csv_name = load.df_to_csv(
@@ -162,8 +164,8 @@ class TestDFToCSV:
         )
         assert csv_name == "./staging/test.json"
 
-    def test_df_to_csv_joins_list_valued_cells(self):
-        mock.patch.stopall()  # undo the mocked to_csv from setup_method for this test
+    def test_df_to_csv_joins_list_valued_cells(self, tmp_path):
+        self._to_csv_patcher.stop()  # undo the mocked to_csv from setup_method for this test
         df = pd.DataFrame(
             {
                 "hgnc_symbol": ["APOE"],
@@ -171,13 +173,16 @@ class TestDFToCSV:
                 "total_nominations": [5],
             }
         )
-        load.df_to_csv(df=df, staging_path="./staging", filename="test.csv")
-        written_csv = pd.read_csv("./staging/test.csv")
+        csv_path = load.df_to_csv(
+            df=df, staging_path=str(tmp_path), filename="test.csv"
+        )
+        written_csv = pd.read_csv(csv_path)
         assert written_csv.loc[0, "nominating_teams"] == "ASU,Duke,Emory-Sage-SGC"
-        os.remove("./staging/test.csv")
 
-    def test_df_to_csv_preserves_nullable_int_dtype_alongside_list_column(self):
-        mock.patch.stopall()  # undo the mocked to_csv from setup_method for this test
+    def test_df_to_csv_preserves_nullable_int_dtype_alongside_list_column(
+        self, tmp_path
+    ):
+        self._to_csv_patcher.stop()  # undo the mocked to_csv from setup_method for this test
         df = pd.DataFrame(
             {
                 "common_name": ["Agomelatine", "Amibegron"],
@@ -185,8 +190,10 @@ class TestDFToCSV:
                 "programs": [["ACTDRx AD"], ["ACTDRx AD", "TREAT-AD"]],
             }
         )
-        load.df_to_csv(df=df, staging_path="./staging", filename="test.csv")
-        with open("./staging/test.csv") as f:
+        csv_path = load.df_to_csv(
+            df=df, staging_path=str(tmp_path), filename="test.csv"
+        )
+        with open(csv_path) as f:
             written_text = f.read()
         # A plain int (not "2009.0") confirms the nullable Int64 dtype survived the
         # list-join step for the unrelated "programs" column. Checking the raw text (not a
@@ -195,16 +202,17 @@ class TestDFToCSV:
         # regression that reintroduced the trailing ".0".
         assert "2009.0" not in written_text
         assert "2009" in written_text
-        written_csv = pd.read_csv("./staging/test.csv")
+        written_csv = pd.read_csv(csv_path)
         assert pd.isna(written_csv.loc[1, "year_of_first_approval"])
         assert written_csv.loc[1, "programs"] == "ACTDRx AD,TREAT-AD"
-        os.remove("./staging/test.csv")
 
-    def test_df_to_csv_formats_whole_number_float_column_without_trailing_zero(self):
+    def test_df_to_csv_formats_whole_number_float_column_without_trailing_zero(
+        self, tmp_path
+    ):
         """A column that round-tripped through JSON (e.g. a nullable int read back via
         pd.read_json) arrives as float64 rather than Int64, but should still export as a
         plain integer rather than "2009.0"."""
-        mock.patch.stopall()  # undo the mocked to_csv from setup_method for this test
+        self._to_csv_patcher.stop()  # undo the mocked to_csv from setup_method for this test
         df = pd.DataFrame(
             {
                 "common_name": ["Agomelatine", "Amibegron"],
@@ -214,44 +222,48 @@ class TestDFToCSV:
             }
         )
         assert df["year_of_first_approval"].dtype == "float64"
-        load.df_to_csv(df=df, staging_path="./staging", filename="test.csv")
-        with open("./staging/test.csv") as f:
+        csv_path = load.df_to_csv(
+            df=df, staging_path=str(tmp_path), filename="test.csv"
+        )
+        with open(csv_path) as f:
             written_text = f.read()
         assert "2009.0" not in written_text
         assert "2009" in written_text
-        os.remove("./staging/test.csv")
 
-    def test_df_to_csv_leaves_genuine_fractional_float_column_unchanged(self):
-        mock.patch.stopall()  # undo the mocked to_csv from setup_method for this test
+    def test_df_to_csv_leaves_genuine_fractional_float_column_unchanged(self, tmp_path):
+        self._to_csv_patcher.stop()  # undo the mocked to_csv from setup_method for this test
         df = pd.DataFrame(
             {
                 "name": ["LOAD2", "LOAD1"],
                 "correlation": pd.array([0.5, float("nan")], dtype="float64"),
             }
         )
-        load.df_to_csv(df=df, staging_path="./staging", filename="test.csv")
-        written_csv = pd.read_csv("./staging/test.csv")
+        csv_path = load.df_to_csv(
+            df=df, staging_path=str(tmp_path), filename="test.csv"
+        )
+        written_csv = pd.read_csv(csv_path)
         assert written_csv.loc[0, "correlation"] == 0.5
         assert pd.isna(written_csv.loc[1, "correlation"])
-        os.remove("./staging/test.csv")
 
     def test_df_to_csv_leaves_out_of_int64_range_whole_number_float_column_unchanged(
-        self,
+        self, tmp_path
     ):
         """A whole-number float column outside the signed 64-bit integer range (e.g. 1e20)
-        must not be cast to Int64, since that cast raises rather than producing a valid CSV."""
-        mock.patch.stopall()  # undo the mocked to_csv from setup_method for this test
+        must not be cast to Int64, since that cast raises rather than producing a valid CSV.
+        """
+        self._to_csv_patcher.stop()  # undo the mocked to_csv from setup_method for this test
         df = pd.DataFrame(
             {
                 "name": ["LOAD2", "LOAD1"],
                 "big_number": pd.array([1e20, float("nan")], dtype="float64"),
             }
         )
-        load.df_to_csv(df=df, staging_path="./staging", filename="test.csv")
-        written_csv = pd.read_csv("./staging/test.csv")
+        csv_path = load.df_to_csv(
+            df=df, staging_path=str(tmp_path), filename="test.csv"
+        )
+        written_csv = pd.read_csv(csv_path)
         assert written_csv.loc[0, "big_number"] == 1e20
         assert pd.isna(written_csv.loc[1, "big_number"])
-        os.remove("./staging/test.csv")
 
 
 class TestDictToJSON:
