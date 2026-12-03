@@ -37,6 +37,7 @@ class TestTransformModelDetails:
                 "model_genetic_modifications": "model_details_model_genetic_modifications_good_test_input.csv",
                 "model_metadata": "model_details_model_metadata_good_test_input.csv",
                 "pathology": "model_details_pathology_good_test_input.csv",
+                "genotype_label_map": "model_details_genotype_label_map_good_test_input.csv",
             },
             "model_details_transform_good_test_output.json",
         ),
@@ -47,6 +48,7 @@ class TestTransformModelDetails:
                 "model_genetic_modifications": "model_details_model_genetic_modifications_good_test_input.csv",
                 "model_metadata": "model_details_model_metadata_url_test_good_input.csv",
                 "pathology": "model_details_pathology_good_test_input.csv",
+                "genotype_label_map": "model_details_genotype_label_map_good_test_input.csv",
             },
             "model_details_transform_url_test_good_output.json",
         ),
@@ -57,6 +59,7 @@ class TestTransformModelDetails:
                 "model_genetic_modifications": "model_details_model_genetic_modifications_good_test_input.csv",
                 "model_metadata": "model_details_model_metadata_missing_data_input.csv",
                 "pathology": "model_details_pathology_good_test_input.csv",
+                "genotype_label_map": "model_details_genotype_label_map_good_test_input.csv",
             },
             "model_details_transform_missing_data_output.json",
         ),
@@ -67,6 +70,7 @@ class TestTransformModelDetails:
                 "model_genetic_modifications": "model_details_model_genetic_modifications_good_test_input.csv",
                 "model_metadata": "model_details_model_metadata_empty_measurements_input.csv",
                 "pathology": "model_details_pathology_empty_input.csv",
+                "genotype_label_map": "model_details_genotype_label_map_good_test_input.csv",
             },
             "model_details_transform_empty_measurements_output.json",
         ),
@@ -77,6 +81,7 @@ class TestTransformModelDetails:
                 "model_genetic_modifications": "model_details_model_genetic_modifications_good_test_input.csv",
                 "model_metadata": "model_details_model_metadata_extra_column_input.csv",
                 "pathology": "model_details_pathology_good_test_input.csv",
+                "genotype_label_map": "model_details_genotype_label_map_good_test_input.csv",
             },
             "model_details_transform_extra_column_output.json",
         ),
@@ -87,6 +92,7 @@ class TestTransformModelDetails:
                 "model_genetic_modifications": "model_details_model_genetic_modifications_extra_models_input.csv",
                 "model_metadata": "model_details_model_metadata_good_test_input.csv",
                 "pathology": "model_details_pathology_extra_models_input.csv",
+                "genotype_label_map": "model_details_genotype_label_map_good_test_input.csv",
             },
             # Extra models not present in model_metadata are dropped in the output, so the expected output is the same
             # as the good test output
@@ -108,6 +114,7 @@ class TestTransformModelDetails:
                 "model_genetic_modifications": "model_details_model_genetic_modifications_good_test_input.csv",
                 "model_metadata": "model_details_model_metadata_good_test_input.csv",
                 "pathology": "model_details_pathology_good_test_input.csv",
+                "genotype_label_map": "model_details_genotype_label_map_good_test_input.csv",
             },
             ValueError,
             "Missing required datasets: biomarkers",
@@ -208,6 +215,7 @@ class TestTransformModelDetails:
             "model_genetic_modifications": "model_details_model_genetic_modifications_good_test_input.csv",
             "model_metadata": "model_details_model_metadata_good_test_input.csv",
             "pathology": "model_details_pathology_good_test_input.csv",
+            "genotype_label_map": "model_details_genotype_label_map_good_test_input.csv",
         }
         datasets = {}
         for dataset_name, file_name in files.items():

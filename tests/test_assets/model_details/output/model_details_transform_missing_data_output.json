@@ -61,6 +61,10 @@
         "age": "4 months",
         "units": "pg/ml",
         "y_axis_max": 15.0,
+        "result_order": [
+          "B6129",
+          "3xTg-AD"
+        ],
         "data": [
           {
             "genotype": null,
@@ -83,6 +87,10 @@
         "age": "4 months",
         "units": "pg/ml",
         "y_axis_max": 20.0,
+        "result_order": [
+          "B6129",
+          "3xTg-AD"
+        ],
         "data": [
           {
             "genotype": "transgenic",
@@ -101,6 +109,10 @@
         "age": "4 months",
         "units": "\u00b5m\u00b2",
         "y_axis_max": 3.5,
+        "result_order": [
+          "B6129",
+          "3xTg-AD"
+        ],
         "data": [
           {
             "genotype": "transgenic",
@@ -117,6 +129,10 @@
         "age": "4 months",
         "units": "count/mm\u00b2",
         "y_axis_max": 6.5,
+        "result_order": [
+          "B6129",
+          "3xTg-AD"
+        ],
         "data": [
           {
             "genotype": "transgenic",
@@ -139,6 +155,10 @@
         "age": "4 months",
         "units": "",
         "y_axis_max": 3.0,
+        "result_order": [
+          "B6129",
+          "3xTg-AD"
+        ],
         "data": []
       },
       {
@@ -148,6 +168,10 @@
         "age": "4 months",
         "units": "",
         "y_axis_max": 5.0,
+        "result_order": [
+          "B6129",
+          "3xTg-AD"
+        ],
         "data": []
       },
       {
@@ -157,6 +181,10 @@
         "age": "6 months",
         "units": "",
         "y_axis_max": 3.5,
+        "result_order": [
+          "B6129",
+          "3xTg-AD"
+        ],
         "data": []
       },
       {
@@ -166,6 +194,10 @@
         "age": "6 months",
         "units": "",
         "y_axis_max": 6.5,
+        "result_order": [
+          "B6129",
+          "3xTg-AD"
+        ],
         "data": []
       },
       {
@@ -175,6 +207,10 @@
         "age": "6 months",
         "units": "",
         "y_axis_max": 3.0,
+        "result_order": [
+          "B6129",
+          "3xTg-AD"
+        ],
         "data": []
       },
       {
@@ -184,6 +220,10 @@
         "age": "6 months",
         "units": "",
         "y_axis_max": 5.0,
+        "result_order": [
+          "B6129",
+          "3xTg-AD"
+        ],
         "data": []
       },
       {
@@ -193,6 +233,10 @@
         "age": "8 months",
         "units": "",
         "y_axis_max": 3.5,
+        "result_order": [
+          "B6129",
+          "3xTg-AD"
+        ],
         "data": []
       },
       {
@@ -202,6 +246,10 @@
         "age": "8 months",
         "units": "",
         "y_axis_max": 6.5,
+        "result_order": [
+          "B6129",
+          "3xTg-AD"
+        ],
         "data": []
       },
       {
@@ -211,6 +259,10 @@
         "age": "8 months",
         "units": "\u00b5m\u00b2",
         "y_axis_max": 3.0,
+        "result_order": [
+          "B6129",
+          "3xTg-AD"
+        ],
         "data": [
           {
             "genotype": "transgenic",
@@ -227,6 +279,10 @@
         "age": "8 months",
         "units": "count/mm\u00b2",
         "y_axis_max": 5.0,
+        "result_order": [
+          "B6129",
+          "3xTg-AD"
+        ],
         "data": [
           {
             "genotype": "transgenic",
@@ -243,6 +299,10 @@
         "age": "12 months",
         "units": "",
         "y_axis_max": 3.5,
+        "result_order": [
+          "B6129",
+          "3xTg-AD"
+        ],
         "data": []
       },
       {
@@ -252,6 +312,10 @@
         "age": "12 months",
         "units": "",
         "y_axis_max": 6.5,
+        "result_order": [
+          "B6129",
+          "3xTg-AD"
+        ],
         "data": []
       },
       {
@@ -261,6 +325,10 @@
         "age": "12 months",
         "units": "",
         "y_axis_max": 3.0,
+        "result_order": [
+          "B6129",
+          "3xTg-AD"
+        ],
         "data": []
       },
       {
@@ -270,6 +338,10 @@
         "age": "12 months",
         "units": "",
         "y_axis_max": 5.0,
+        "result_order": [
+          "B6129",
+          "3xTg-AD"
+        ],
         "data": []
       }
     ]
@@ -314,6 +386,10 @@
         "age": "4 months",
         "units": "",
         "y_axis_max": 5.0,
+        "result_order": [
+          "C57BL/6J",
+          "hTau"
+        ],
         "data": []
       },
       {
@@ -323,6 +399,10 @@
         "age": "4 months",
         "units": "",
         "y_axis_max": 8.5,
+        "result_order": [
+          "C57BL/6J",
+          "hTau"
+        ],
         "data": []
       },
       {
@@ -332,6 +412,10 @@
         "age": "6 months",
         "units": "",
         "y_axis_max": 5.0,
+        "result_order": [
+          "C57BL/6J",
+          "hTau"
+        ],
         "data": []
       },
       {
@@ -341,6 +425,10 @@
         "age": "6 months",
         "units": "count/mm\u00b2",
         "y_axis_max": 8.5,
+        "result_order": [
+          "C57BL/6J",
+          "hTau"
+        ],
         "data": [
           {
             "genotype": "transgenic",
@@ -363,6 +451,10 @@
         "age": "8 months",
         "units": "",
         "y_axis_max": 5.0,
+        "result_order": [
+          "C57BL/6J",
+          "hTau"
+        ],
         "data": []
       },
       {
@@ -372,6 +464,10 @@
         "age": "8 months",
         "units": "",
         "y_axis_max": 8.5,
+        "result_order": [
+          "C57BL/6J",
+          "hTau"
+        ],
         "data": []
       },
       {
@@ -381,6 +477,10 @@
         "age": "12 months",
         "units": "\u00b5m\u00b2",
         "y_axis_max": 5.0,
+        "result_order": [
+          "C57BL/6J",
+          "hTau"
+        ],
         "data": [
           {
             "genotype": "transgenic",
@@ -397,6 +497,10 @@
         "age": "12 months",
         "units": "",
         "y_axis_max": 8.5,
+        "result_order": [
+          "C57BL/6J",
+          "hTau"
+        ],
         "data": []
       }
     ]
