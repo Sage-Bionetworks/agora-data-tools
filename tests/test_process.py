@@ -805,6 +805,16 @@ class TestProcessDataset:
         }
     }
 
+    dataset_object_csv_with_custom_transform = {
+        "neuropath_corr": {
+            "files": [{"name": "test_file_1", "id": "syn1111111", "format": "csv"}],
+            "final_format": "csv",
+            "provenance": ["syn1111111"],
+            "destination": "syn1111113",
+            "custom_transformations": "test_transformation",
+        }
+    }
+
     dataset_object_tsv = {
         "neuropath_corr": {
             "files": [{"name": "test_file_1", "id": "syn1111111", "format": "csv"}],
@@ -1413,15 +1423,20 @@ class TestProcessDataset:
     def test_process_dataset_type_dict_final_format_csv_failure(
         self, syn: synapseclient.Synapse
     ):
-        self.patch_standardize_values.return_value = dict()
-        with pytest.raises(ADTDataProcessingError):
+        # Introduces a mismatch between the custom transform's return type and the supported csv output type (dataframe)
+        self.patch_custom_transform.return_value = dict()
+        with pytest.raises(
+            ADTDataProcessingError,
+            match="has final_format 'csv' but its transform produced a dict,",
+        ):
             process.process_dataset(
-                dataset_obj=self.dataset_object_csv,
+                dataset_obj=self.dataset_object_csv_with_custom_transform,
                 staging_path=STAGING_PATH,
                 gx_folder=GX_FOLDER,
                 syn=syn,
                 upload=False,
             )
+        self.patch_custom_transform.assert_called_once()
         self.patch_dict_to_json.assert_not_called()
         self.patch_list_to_json.assert_not_called()
         self.patch_df_to_json.assert_not_called()
@@ -1432,15 +1447,20 @@ class TestProcessDataset:
     def test_process_dataset_type_list_final_format_csv_failure(
         self, syn: synapseclient.Synapse
     ):
-        self.patch_standardize_values.return_value = list()
-        with pytest.raises(ADTDataProcessingError):
+        # Introduces a mismatch between the custom transform's return type and the supported csv output type (dataframe)
+        self.patch_custom_transform.return_value = list()
+        with pytest.raises(
+            ADTDataProcessingError,
+            match="has final_format 'csv' but its transform produced a list,",
+        ):
             process.process_dataset(
-                dataset_obj=self.dataset_object_csv,
+                dataset_obj=self.dataset_object_csv_with_custom_transform,
                 staging_path=STAGING_PATH,
                 gx_folder=GX_FOLDER,
                 syn=syn,
                 upload=False,
             )
+        self.patch_custom_transform.assert_called_once()
         self.patch_dict_to_json.assert_not_called()
         self.patch_list_to_json.assert_not_called()
         self.patch_df_to_json.assert_not_called()
