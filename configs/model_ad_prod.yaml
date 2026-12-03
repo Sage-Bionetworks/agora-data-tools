@@ -238,6 +238,9 @@ datasets:
             load2_harmonized_metadata: LOAD2
       column_rename:
         resource_identifier: ensembl_gene_id
+      gx_enabled: true
+      gx_nested_columns:
+        - data
 
   - protein_de_aggregate:
       files:
