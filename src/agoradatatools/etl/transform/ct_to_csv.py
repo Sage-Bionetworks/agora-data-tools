@@ -58,11 +58,7 @@ from agoradatatools.etl.utils import (
 # All ct_to_csv datasets require these ui_config columns; the columns in the
 # input CT datasets (JSON) vary so we don't attempt input data validation.
 REQUIRED_INPUT = {
-    "ui_config": [
-        "page",
-        "dropdowns",
-        "columns"
-    ],
+    "ui_config": ["page", "dropdowns", "columns"],
 }
 
 _LINK_TYPES = ("link_internal", "link_external")
@@ -332,7 +328,9 @@ def transform_ct_to_csv(
         )
 
     explode_types = {
-        col["type"] for col in exported_columns.values() if col["type"] in _EXPLODE_TYPES
+        col["type"]
+        for col in exported_columns.values()
+        if col["type"] in _EXPLODE_TYPES
     }
     if explode_types and not explode_fields:
         raise ValueError(
@@ -342,24 +340,42 @@ def transform_ct_to_csv(
     if explode_column_name is None and explode_types:
         explode_column_name = next(iter(explode_types))
 
-    # Column ordering is stable across all matching ui_config entries (by design to ensure consistent UX),
-    # so only the first entry's order is used. While the declared dynamic columns may vary, their relative
-    # ordering is not important since they are exploded into multiple rows rather than ordered columns.
+    # Fixed-column ordering is stable across all matching ui_config entries (by design to ensure
+    # consistent UX). Any entry with an exported dynamic column is used to build column order
+    # rather than assuming ui_config_entries[0] has one -- this is a defensive generalization, not
+    # a response to an observed real ui_config shape: if the group's entries are dynamic, every
+    # entry is expected to declare at least one dynamic column, just not necessarily the same
+    # ones. But if that ever didn't hold, picking an entry with none would silently omit the
+    # dynamic block from the output even though its values are still computed per-record below.
+    column_order_entry = next(
+        (
+            entry
+            for entry in ui_config_entries
+            if any(
+                col.get("is_exported") and col.get("type") in _EXPLODE_TYPES
+                for col in entry.get("columns", [])
+            )
+        ),
+        ui_config_entries[0],
+    )
     column_order = [
-        col for col in ui_config_entries[0].get("columns", []) if col.get("is_exported")
+        col for col in column_order_entry.get("columns", []) if col.get("is_exported")
     ]
 
     output_columns: List[str] = []
     exploded_columns_inserted = False
     for col in column_order:
-        if col.get("type") in _EXPLODE_TYPES:
+        key = standardize_column_name(col["data_key"])
+        # Resolved via `exported_columns` (not `col["type"]` directly) so a conflicting
+        # declaration is classified consistently with how the per-record loop below treats the
+        # same key -- `column_order_entry` may differ from whichever entry's declaration won.
+        if exported_columns[key]["type"] in _EXPLODE_TYPES:
             if not exploded_columns_inserted:
                 output_columns.append(explode_column_name)
                 output_columns.extend(explode_fields)
                 exploded_columns_inserted = True
         else:
-            # Standardized to match the real record keys stored in `fixed_values` below.
-            output_columns.append(standardize_column_name(col["data_key"]))
+            output_columns.append(key)
 
     output_rows: List[Dict[str, Any]] = []
     for record in source_df.to_dict(orient="records"):
