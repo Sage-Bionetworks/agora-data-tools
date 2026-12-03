@@ -1,0 +1,1269 @@
+import pandas as pd
+import pytest
+
+from agoradatatools.etl.transform import ct_to_csv
+
+
+def _ui_config_df(entries):
+    return pd.DataFrame(entries)
+
+
+class TestFlattenLinkField:
+    def test_no_row_value_and_no_ui_config_link_url_returns_none(self):
+        assert (
+            ct_to_csv.flatten_link_field(
+                value=None,
+                ui_config_link_url=None,
+                ui_config_link_text=None,
+                ui_config_type="link_internal",
+                expansion_prefix="https://example.org/",
+            )
+            is None
+        )
+
+    def test_ui_config_link_url_used_when_no_row_link_url(self):
+        result = ct_to_csv.flatten_link_field(
+            value=None,
+            ui_config_link_url="https://adknowledgeportal.synapse.org/...?Study=syn123/ui_config",
+            ui_config_link_text=None,
+            ui_config_type="link_external",
+            expansion_prefix="https://example.org/",
+        )
+        assert (
+            result == "https://adknowledgeportal.synapse.org/...?Study=syn123/ui_config"
+        )
+
+    def test_row_link_url_overrides_ui_config_link_url_when_both_present(self):
+        result = ct_to_csv.flatten_link_field(
+            value={"link_url": "https://adknowledgeportal.synapse.org/row"},
+            ui_config_link_url="https://adknowledgeportal.synapse.org/ui_config",
+            ui_config_link_text=None,
+            ui_config_type="link_external",
+            expansion_prefix="https://example.org/",
+        )
+        assert result == "https://adknowledgeportal.synapse.org/row"
+
+    def test_link_internal_expands_row_link_url_with_prefix(self):
+        result = ct_to_csv.flatten_link_field(
+            value={"link_url": "models/LOAD2/pathology/row"},
+            ui_config_link_url="models/LOAD2/pathology/ui_config",
+            ui_config_link_text=None,
+            ui_config_type="link_internal",
+            expansion_prefix="https://example.org/",
+        )
+        assert result == "https://example.org/models/LOAD2/pathology/row"
+
+    def test_link_internal_expands_ui_config_link_url_with_prefix(self):
+        result = ct_to_csv.flatten_link_field(
+            value=None,
+            ui_config_link_url="models/LOAD2/pathology/ui_config",
+            ui_config_link_text=None,
+            ui_config_type="link_internal",
+            expansion_prefix="https://example.org/",
+        )
+        assert result == "https://example.org/models/LOAD2/pathology/ui_config"
+
+    def test_link_external_works_without_expansion_prefix(self):
+        result = ct_to_csv.flatten_link_field(
+            value={
+                "link_url": "https://adknowledgeportal.synapse.org/Explore/Studies_row"
+            },
+            ui_config_link_url=None,
+            ui_config_link_text=None,
+            ui_config_type="link_external",
+        )
+        assert result == "https://adknowledgeportal.synapse.org/Explore/Studies_row"
+
+    def test_force_link_text_no_row_link_text_and_no_ui_config_link_text_returns_none(
+        self,
+    ):
+        result = ct_to_csv.flatten_link_field(
+            value={"link_url": "models/LOAD2/row"},
+            ui_config_link_url=None,
+            ui_config_link_text=None,
+            ui_config_type="link_internal",
+            expansion_prefix="https://example.org/",
+            force_link_text=True,
+        )
+        assert result is None
+
+    def test_force_link_text_returns_row_link_text(self):
+        result = ct_to_csv.flatten_link_field(
+            value={"link_url": "models/LOAD2/row", "link_text": "LOAD2_row_text"},
+            ui_config_link_url="models/LOAD2/ui_config",
+            ui_config_link_text="LOAD2_ui_config_text",
+            ui_config_type="link_internal",
+            expansion_prefix="https://example.org/",
+            force_link_text=True,
+        )
+        assert result == "LOAD2_row_text"
+
+    def test_force_link_text_returns_ui_config_link_text_when_no_row_link_text(self):
+        result = ct_to_csv.flatten_link_field(
+            value={"link_url": "models/LOAD2/row"},
+            ui_config_link_url="models/LOAD2/ui_config",
+            ui_config_link_text="LOAD2_ui_config_text",
+            ui_config_type="link_external",
+            expansion_prefix="https://example.org/",
+            force_link_text=True,
+        )
+        assert result == "LOAD2_ui_config_text"
+
+
+class TestTransformCtToCsv:
+    # --- Step 1: datasets dict validation ---
+
+    def test_missing_ui_config_dataset_raises(self):
+        source = pd.DataFrame([{"name": "LOAD2"}])
+        with pytest.raises(ValueError):
+            ct_to_csv.transform_ct_to_csv(
+                datasets={"model_overview": source},
+                ui_config_page="Mouse Model Overview",
+            )
+
+    def test_more_than_two_datasets_raises(self):
+        ui_config = _ui_config_df(
+            [{"page": "Mouse Model Overview", "dropdowns": [], "columns": []}]
+        )
+        source = pd.DataFrame([{"name": "LOAD2"}])
+        extra = pd.DataFrame([{"name": "LOAD2"}])
+        with pytest.raises(ValueError):
+            ct_to_csv.transform_ct_to_csv(
+                datasets={
+                    "ui_config": ui_config,
+                    "model_overview": source,
+                    "extra_dataset": extra,
+                },
+                ui_config_page="Mouse Model Overview",
+            )
+
+    def test_only_ui_config_dataset_raises(self):
+        """Distinct from test_missing_ui_config_dataset_raises: here "ui_config" IS present, but
+        it's the only dataset provided, so there's no source dataset to transform."""
+        ui_config = _ui_config_df(
+            [{"page": "Mouse Model Overview", "dropdowns": [], "columns": []}]
+        )
+        with pytest.raises(ValueError):
+            ct_to_csv.transform_ct_to_csv(
+                datasets={"ui_config": ui_config},
+                ui_config_page="Mouse Model Overview",
+            )
+
+    @pytest.mark.parametrize(
+        "dataset, missing_column",
+        [
+            (dataset, column)
+            for dataset, columns in ct_to_csv.REQUIRED_INPUT.items()
+            for column in columns
+        ],
+    )
+    def test_fails_on_missing_required_columns(self, dataset, missing_column):
+        """Tests that the transform raises a ValueError when any required column is missing from
+        a required dataset."""
+        datasets = {
+            "ui_config": pd.DataFrame(
+                [{"page": "Mouse Model Overview", "dropdowns": [], "columns": []}]
+            ),
+            "model_overview": pd.DataFrame([{"name": "LOAD2"}]),
+        }
+        datasets[dataset] = datasets[dataset].drop(columns=[missing_column])
+        with pytest.raises(ValueError):
+            ct_to_csv.transform_ct_to_csv(
+                datasets=datasets,
+                ui_config_page="Mouse Model Overview",
+            )
+
+    # --- Step 2: resolving matching ui_config entries (page/dropdown) ---
+
+    def test_no_matching_ui_config_page_raises(self):
+        ui_config = _ui_config_df(
+            [{"page": "Mouse Model Overview", "dropdowns": [], "columns": []}]
+        )
+        source = pd.DataFrame([{"name": "LOAD2"}])
+        with pytest.raises(ValueError):
+            ct_to_csv.transform_ct_to_csv(
+                datasets={"ui_config": ui_config, "model_overview": source},
+                ui_config_page="Nonexistent Page",
+            )
+
+    def test_no_matching_ui_config_entry_dropdown_raises(self):
+        ui_config = _ui_config_df(
+            [
+                {
+                    "page": "Differential Expression",
+                    "dropdowns": ["RNA - DIFFERENTIAL EXPRESSION"],
+                    "columns": [],
+                }
+            ]
+        )
+        source = pd.DataFrame([{"name": "LOAD2"}])
+        with pytest.raises(ValueError):
+            ct_to_csv.transform_ct_to_csv(
+                datasets={"ui_config": ui_config, "rna_de_aggregate": source},
+                ui_config_page="Differential Expression",
+                ui_config_dropdown="PROTEIN - DIFFERENTIAL EXPRESSION",
+            )
+
+    def test_ui_config_dropdown_matches_first_element_only(self):
+        ui_config = _ui_config_df(
+            [
+                {
+                    "page": "Differential Expression",
+                    "dropdowns": [
+                        "RNA - DIFFERENTIAL EXPRESSION",
+                        "Tissue - Hemibrain",
+                    ],
+                    "columns": [
+                        {
+                            "data_key": "gene_symbol",
+                            "type": "primary",
+                            "is_exported": True,
+                        },
+                    ],
+                },
+                {
+                    "page": "Differential Expression",
+                    "dropdowns": [
+                        "PROTEIN - DIFFERENTIAL EXPRESSION",
+                        "Tissue - Hemibrain",
+                    ],
+                    "columns": [
+                        {
+                            "data_key": "display_symbol",
+                            "type": "primary",
+                            "is_exported": True,
+                        },
+                    ],
+                },
+            ]
+        )
+        source = pd.DataFrame([{"display_symbol": "APOE"}])
+        result = ct_to_csv.transform_ct_to_csv(
+            datasets={"ui_config": ui_config, "protein_de_aggregate": source},
+            ui_config_page="Differential Expression",
+            ui_config_dropdown="PROTEIN - DIFFERENTIAL EXPRESSION",
+        )
+        assert list(result.columns) == ["display_symbol"]
+
+    def test_omitted_dropdown_matches_all_entries_when_dropdowns_agree(self):
+        """Mirrors Disease Correlation's real shape: multiple entries for the same page share the
+        same dropdowns[0] (only dropdowns[1], the cluster, differs) -- omitting ui_config_dropdown
+        is unambiguous here and should match every entry, not raise."""
+        ui_config = _ui_config_df(
+            [
+                {
+                    "page": "Disease Correlation",
+                    "dropdowns": ["CONSENSUS NETWORK MODULES", "Cluster A"],
+                    "columns": [
+                        {"data_key": "name", "type": "primary", "is_exported": True},
+                        {"data_key": "IFG", "type": "heat_map", "is_exported": True},
+                    ],
+                },
+                {
+                    "page": "Disease Correlation",
+                    "dropdowns": ["CONSENSUS NETWORK MODULES", "Cluster B"],
+                    "columns": [
+                        {"data_key": "name", "type": "primary", "is_exported": True},
+                        {"data_key": "PHG", "type": "heat_map", "is_exported": True},
+                    ],
+                },
+            ]
+        )
+        source = pd.DataFrame(
+            [
+                {
+                    "name": "LOAD2",
+                    "ifg": {"correlation": 0.5, "adj_p_val": 0.01},
+                    "phg": {"correlation": 0.7, "adj_p_val": 0.02},
+                }
+            ]
+        )
+        result = ct_to_csv.transform_ct_to_csv(
+            datasets={"ui_config": ui_config, "disease_correlation": source},
+            ui_config_page="Disease Correlation",
+            # ui_config_dropdown intentionally omitted
+            explode_fields=["correlation", "adj_p_val"],
+        )
+        assert len(result) == 2
+        assert set(result["heat_map"]) == {"IFG", "PHG"}
+
+    def test_omitted_dropdown_with_differing_entries_raises(self):
+        """Mirrors Differential Expression's real shape: RNA and protein entries for the same page
+        have genuinely different dropdowns[0] values. Omitting ui_config_dropdown must raise rather
+        than silently merging these two unrelated views' columns together."""
+        ui_config = _ui_config_df(
+            [
+                {
+                    "page": "Differential Expression",
+                    "dropdowns": [
+                        "RNA - DIFFERENTIAL EXPRESSION",
+                        "Tissue - Hemibrain",
+                    ],
+                    "columns": [
+                        {
+                            "data_key": "gene_symbol",
+                            "type": "primary",
+                            "is_exported": True,
+                        },
+                    ],
+                },
+                {
+                    "page": "Differential Expression",
+                    "dropdowns": [
+                        "PROTEIN - DIFFERENTIAL EXPRESSION",
+                        "Tissue - Hemibrain",
+                    ],
+                    "columns": [
+                        {
+                            "data_key": "display_symbol",
+                            "type": "primary",
+                            "is_exported": True,
+                        },
+                    ],
+                },
+            ]
+        )
+        source = pd.DataFrame([{"gene_symbol": "APOE"}])
+        with pytest.raises(ValueError):
+            ct_to_csv.transform_ct_to_csv(
+                datasets={"ui_config": ui_config, "rna_de_aggregate": source},
+                ui_config_page="Differential Expression",
+                # ui_config_dropdown intentionally omitted
+            )
+
+    # --- Step 3: determining exported columns across matching entries ---
+
+    def test_is_exported_false_drops_column(self):
+        ui_config = _ui_config_df(
+            [
+                {
+                    "page": "Differential Expression",
+                    "dropdowns": [
+                        "RNA - DIFFERENTIAL EXPRESSION",
+                        "Tissue - Hemibrain",
+                    ],
+                    "columns": [
+                        {
+                            "data_key": "gene_symbol",
+                            "type": "primary",
+                            "is_exported": True,
+                        },
+                        {
+                            "data_key": "model_group",
+                            "type": "text",
+                            "is_exported": False,
+                        },
+                        {"data_key": "model_type", "type": "text", "is_exported": True},
+                    ],
+                }
+            ]
+        )
+        source = pd.DataFrame(
+            [
+                {
+                    "gene_symbol": "APOE",
+                    "model_group": "5XFAD",
+                    "model_type": "Familial AD",
+                }
+            ]
+        )
+        result = ct_to_csv.transform_ct_to_csv(
+            datasets={"ui_config": ui_config, "rna_de_aggregate": source},
+            ui_config_page="Differential Expression",
+            ui_config_dropdown="RNA - DIFFERENTIAL EXPRESSION",
+        )
+        assert list(result.columns) == ["gene_symbol", "model_type"]
+
+    def test_conflicting_declaration_across_entries_first_one_wins(self):
+        """If the same data_key is declared differently across matching entries (e.g. a different
+        `type`), `_get_exported_columns`'s `setdefault` means the first entry's declaration wins,
+        silently ignoring the later, conflicting one. Note that this is not an expected scenario."""
+        ui_config = _ui_config_df(
+            [
+                {
+                    "page": "Disease Correlation",
+                    "dropdowns": ["CONSENSUS NETWORK MODULES", "Cluster A"],
+                    "columns": [
+                        {"data_key": "name", "type": "primary", "is_exported": True},
+                        {"data_key": "extra", "type": "text", "is_exported": True},
+                    ],
+                },
+                {
+                    "page": "Disease Correlation",
+                    "dropdowns": ["CONSENSUS NETWORK MODULES", "Cluster B"],
+                    "columns": [
+                        {"data_key": "name", "type": "primary", "is_exported": True},
+                        {
+                            "data_key": "extra",
+                            "type": "heat_map",
+                            "is_exported": True,
+                        },
+                    ],
+                },
+            ]
+        )
+        source = pd.DataFrame([{"name": "LOAD2", "extra": "some text value"}])
+        result = ct_to_csv.transform_ct_to_csv(
+            datasets={"ui_config": ui_config, "disease_correlation": source},
+            ui_config_page="Disease Correlation",
+            ui_config_dropdown="CONSENSUS NETWORK MODULES",
+        )
+        # The first entry's declaration (type "text", a fixed column) wins, so "extra" is
+        # exported as a plain column rather than being treated as a heat_map column to explode.
+        assert list(result.columns) == ["name", "extra"]
+        assert len(result) == 1
+        assert result.iloc[0]["extra"] == "some text value"
+
+    # --- Step 4: config internal-consistency validation ---
+
+    def test_link_text_fields_entry_not_a_link_column_raises(self):
+        ui_config = _ui_config_df(
+            [
+                {
+                    "page": "Mouse Model Overview",
+                    "dropdowns": [],
+                    "columns": [
+                        {"data_key": "name", "type": "primary", "is_exported": True},
+                    ],
+                }
+            ]
+        )
+        source = pd.DataFrame([{"name": "LOAD2"}])
+        with pytest.raises(ValueError):
+            ct_to_csv.transform_ct_to_csv(
+                datasets={"ui_config": ui_config, "model_overview": source},
+                ui_config_page="Mouse Model Overview",
+                link_text_fields=["name"],  # not a link column
+            )
+
+    def test_multiple_unknown_link_text_fields_raises(self):
+        ui_config = _ui_config_df(
+            [
+                {
+                    "page": "Mouse Model Overview",
+                    "dropdowns": [],
+                    "columns": [
+                        {"data_key": "name", "type": "primary", "is_exported": True},
+                    ],
+                }
+            ]
+        )
+        source = pd.DataFrame([{"name": "LOAD2"}])
+        with pytest.raises(ValueError) as exc_info:
+            ct_to_csv.transform_ct_to_csv(
+                datasets={"ui_config": ui_config, "model_overview": source},
+                ui_config_page="Mouse Model Overview",
+                link_text_fields=[
+                    "name",
+                    "not_a_real_field",
+                ],  # neither is a link column
+            )
+        assert "'name'" in str(exc_info.value)
+        assert "'not_a_real_field'" in str(exc_info.value)
+
+    def test_link_internal_column_without_expansion_prefix_raises(self):
+        ui_config = _ui_config_df(
+            [
+                {
+                    "page": "Differential Expression",
+                    "dropdowns": ["RNA - DIFFERENTIAL EXPRESSION"],
+                    "columns": [
+                        {
+                            "data_key": "name",
+                            "type": "link_internal",
+                            "is_exported": True,
+                        },
+                    ],
+                }
+            ]
+        )
+        source = pd.DataFrame([{"name": {"link_url": "models/LOAD2"}}])
+        with pytest.raises(ValueError):
+            ct_to_csv.transform_ct_to_csv(
+                datasets={"ui_config": ui_config, "rna_de_aggregate": source},
+                ui_config_page="Differential Expression",
+                ui_config_dropdown="RNA - DIFFERENTIAL EXPRESSION",
+                # expansion_prefix intentionally omitted
+            )
+
+    def test_link_internal_column_in_link_text_fields_does_not_require_expansion_prefix(
+        self,
+    ):
+        """Regression test mirroring the real rna/protein differential expression configs: `name`
+        is `link_internal`, but it's listed in `link_text_fields`, so it always resolves via
+        `force_link_text` and never actually reaches the `expansion_prefix + link_url` expansion
+        path. Requiring `expansion_prefix` in this case was a false positive."""
+        ui_config = _ui_config_df(
+            [
+                {
+                    "page": "Differential Expression",
+                    "dropdowns": ["RNA - DIFFERENTIAL EXPRESSION"],
+                    "columns": [
+                        {
+                            "data_key": "name",
+                            "type": "link_internal",
+                            "is_exported": True,
+                        },
+                    ],
+                }
+            ]
+        )
+        source = pd.DataFrame(
+            [{"name": {"link_url": "models/LOAD2", "link_text": "LOAD2"}}]
+        )
+        result = ct_to_csv.transform_ct_to_csv(
+            datasets={"ui_config": ui_config, "rna_de_aggregate": source},
+            ui_config_page="Differential Expression",
+            ui_config_dropdown="RNA - DIFFERENTIAL EXPRESSION",
+            link_text_fields=["name"],
+            # expansion_prefix intentionally omitted
+        )
+        assert result.iloc[0]["name"] == "LOAD2"
+
+    def test_link_internal_columns_some_in_link_text_fields_still_requires_expansion_prefix(
+        self,
+    ):
+        """A dataset can have multiple link_internal columns where only some are covered by
+        link_text_fields -- the uncovered one must still require expansion_prefix."""
+        ui_config = _ui_config_df(
+            [
+                {
+                    "page": "Marmoset Model Overview",
+                    "dropdowns": [],
+                    "columns": [
+                        {
+                            "data_key": "name",
+                            "type": "link_internal",
+                            "is_exported": True,
+                        },
+                        {
+                            "data_key": "biomarkers",
+                            "type": "link_internal",
+                            "is_exported": True,
+                        },
+                    ],
+                }
+            ]
+        )
+        source = pd.DataFrame(
+            [
+                {
+                    "name": {"link_url": "models/LOAD2", "link_text": "LOAD2"},
+                    "biomarkers": {"link_url": "models/LOAD2/biomarkers"},
+                }
+            ]
+        )
+        with pytest.raises(ValueError):
+            ct_to_csv.transform_ct_to_csv(
+                datasets={"ui_config": ui_config, "marmo_overview": source},
+                ui_config_page="Marmoset Model Overview",
+                link_text_fields=["name"],  # only covers "name", not "biomarkers"
+                # expansion_prefix intentionally omitted
+            )
+
+    def test_heat_map_column_without_explode_fields_raises(self):
+        ui_config = _ui_config_df(
+            [
+                {
+                    "page": "Disease Correlation",
+                    "dropdowns": ["CONSENSUS NETWORK MODULES"],
+                    "columns": [
+                        {"data_key": "name", "type": "primary", "is_exported": True},
+                        {"data_key": "IFG", "type": "heat_map", "is_exported": True},
+                    ],
+                }
+            ]
+        )
+        # This check fires from ui_config content alone, before any record is processed, so the
+        # source's column casing doesn't affect this test -- standardized here anyway for
+        # consistency with the other heat_map fixtures in this file.
+        source = pd.DataFrame(
+            [{"name": "LOAD2", "ifg": {"correlation": 0.5, "adj_p_val": 0.01}}]
+        )
+        with pytest.raises(ValueError):
+            ct_to_csv.transform_ct_to_csv(
+                datasets={"ui_config": ui_config, "disease_correlation": source},
+                ui_config_page="Disease Correlation",
+                ui_config_dropdown="CONSENSUS NETWORK MODULES",
+                # explode_fields intentionally omitted
+            )
+
+    def test_heat_map_column_with_is_exported_false_does_not_require_explode_fields(
+        self,
+    ):
+        ui_config = _ui_config_df(
+            [
+                {
+                    "page": "Disease Correlation",
+                    "dropdowns": ["CONSENSUS NETWORK MODULES"],
+                    "columns": [
+                        {"data_key": "name", "type": "primary", "is_exported": True},
+                        {"data_key": "IFG", "type": "heat_map", "is_exported": False},
+                    ],
+                }
+            ]
+        )
+        # Source column is already standardized ("ifg"), matching what the real pipeline produces
+        # for ui_config's "IFG" data_key. `_get_exported_columns` never stores a column declared
+        # with `is_exported: False` in the first place, so this is skipped the same way as an
+        # undeclared key (see test_undeclared_dict_valued_key_is_skipped) -- this test instead
+        # covers that an *explicitly excluded* heat_map column (as opposed to one never mentioned
+        # in ui_config at all) is also correctly skipped rather than exploded.
+        source = pd.DataFrame(
+            [{"name": "LOAD2", "ifg": {"correlation": 0.5, "adj_p_val": 0.01}}]
+        )
+        result = ct_to_csv.transform_ct_to_csv(
+            datasets={"ui_config": ui_config, "disease_correlation": source},
+            ui_config_page="Disease Correlation",
+            ui_config_dropdown="CONSENSUS NETWORK MODULES",
+        )
+        assert list(result.columns) == ["name"]
+        # The excluded heatmap must not contribute a row of its own.
+        assert len(result) == 1
+        assert result.iloc[0]["name"] == "LOAD2"
+
+    def test_explode_fields_required_check_spans_non_first_matching_entry(self):
+        """The heat_map column only appears (and is exported) in the second matching entry, not
+        the first -- confirms the explode_fields-required check is based on exported columns
+        gathered across every matching entry, not just the first one used for column order.
+        """
+        ui_config = _ui_config_df(
+            [
+                {
+                    "page": "Disease Correlation",
+                    "dropdowns": ["CONSENSUS NETWORK MODULES", "Cluster A"],
+                    "columns": [
+                        {"data_key": "name", "type": "primary", "is_exported": True},
+                    ],
+                },
+                {
+                    "page": "Disease Correlation",
+                    "dropdowns": ["CONSENSUS NETWORK MODULES", "Cluster B"],
+                    "columns": [
+                        {"data_key": "name", "type": "primary", "is_exported": True},
+                        {"data_key": "IFG", "type": "heat_map", "is_exported": True},
+                    ],
+                },
+            ]
+        )
+        source = pd.DataFrame(
+            [{"name": "LOAD2", "ifg": {"correlation": 0.5, "adj_p_val": 0.01}}]
+        )
+        with pytest.raises(ValueError):
+            ct_to_csv.transform_ct_to_csv(
+                datasets={"ui_config": ui_config, "disease_correlation": source},
+                ui_config_page="Disease Correlation",
+                ui_config_dropdown="CONSENSUS NETWORK MODULES",
+                # explode_fields intentionally omitted
+            )
+
+    # --- Step 5: building the output column order ---
+
+    def test_column_order_spans_non_first_matching_entry(self):
+        """Defensive regression test, not a response to an observed real ui_config shape: this
+        fixture gives the first matching entry zero dynamic columns, with the heat_map column only
+        declared in the second. If column order must not come from ui_config_entries[0] alone, or the
+        entire heatmap/measurement block would be silently dropped from the output even though its
+        values are computed per-record."""
+        ui_config = _ui_config_df(
+            [
+                {
+                    "page": "Disease Correlation",
+                    "dropdowns": ["CONSENSUS NETWORK MODULES", "Cluster A"],
+                    "columns": [
+                        {"data_key": "name", "type": "primary", "is_exported": True},
+                    ],
+                },
+                {
+                    "page": "Disease Correlation",
+                    "dropdowns": ["CONSENSUS NETWORK MODULES", "Cluster B"],
+                    "columns": [
+                        {"data_key": "name", "type": "primary", "is_exported": True},
+                        {"data_key": "IFG", "type": "heat_map", "is_exported": True},
+                    ],
+                },
+            ]
+        )
+        source = pd.DataFrame(
+            [{"name": "LOAD2", "ifg": {"correlation": 0.5, "adj_p_val": 0.01}}]
+        )
+        result = ct_to_csv.transform_ct_to_csv(
+            datasets={"ui_config": ui_config, "disease_correlation": source},
+            ui_config_page="Disease Correlation",
+            ui_config_dropdown="CONSENSUS NETWORK MODULES",
+            explode_fields=["correlation", "adj_p_val"],
+        )
+        assert list(result.columns) == ["name", "heat_map", "correlation", "adj_p_val"]
+        assert len(result) == 1
+        assert result.iloc[0]["heat_map"] == "IFG"
+        assert result.iloc[0]["correlation"] == 0.5
+        assert result.iloc[0]["adj_p_val"] == 0.01
+
+    def test_explode_column_name_can_be_set_explicitly(self):
+        ui_config = _ui_config_df(
+            [
+                {
+                    "page": "Disease Correlation",
+                    "dropdowns": ["CONSENSUS NETWORK MODULES"],
+                    "columns": [
+                        {"data_key": "name", "type": "primary", "is_exported": True},
+                        {"data_key": "IFG", "type": "heat_map", "is_exported": True},
+                    ],
+                }
+            ]
+        )
+        source = pd.DataFrame(
+            [{"name": "LOAD2", "ifg": {"correlation": 0.5, "adj_p_val": 0.01}}]
+        )
+        result = ct_to_csv.transform_ct_to_csv(
+            datasets={"ui_config": ui_config, "disease_correlation": source},
+            ui_config_page="Disease Correlation",
+            ui_config_dropdown="CONSENSUS NETWORK MODULES",
+            explode_fields=["correlation", "adj_p_val"],
+            explode_column_name="brain_region",
+        )
+        assert list(result.columns) == [
+            "name",
+            "brain_region",
+            "correlation",
+            "adj_p_val",
+        ]
+        assert result.iloc[0]["brain_region"] == "IFG"
+
+    def test_multiple_heat_map_columns_in_one_entry_produce_a_single_heatmap_block(
+        self,
+    ):
+        """Mirrors the real shape of disease_correlation/rna_de_aggregate, where many heat_map
+        columns are declared within a single ui_config entry (not spread across entries like the
+        cluster/tissue-variant tests elsewhere in this file). Confirms output_columns only ever
+        gets one `heat_map` + explode_fields block inserted -- at the position of the first
+        heat_map column -- rather than one per declared heat_map column."""
+        ui_config = _ui_config_df(
+            [
+                {
+                    "page": "Disease Correlation",
+                    "dropdowns": ["CONSENSUS NETWORK MODULES"],
+                    "columns": [
+                        {"data_key": "name", "type": "primary", "is_exported": True},
+                        {"data_key": "CBE", "type": "heat_map", "is_exported": True},
+                        {"data_key": "DLPFC", "type": "heat_map", "is_exported": True},
+                        {"data_key": "PHG", "type": "heat_map", "is_exported": True},
+                        {"data_key": "model_type", "type": "text", "is_exported": True},
+                    ],
+                }
+            ]
+        )
+        source = pd.DataFrame(
+            [
+                {
+                    "name": "LOAD2",
+                    "model_type": "Familial AD",
+                    "cbe": {"correlation": 0.1, "adj_p_val": 0.5},
+                    "dlpfc": {"correlation": 0.2, "adj_p_val": 0.4},
+                    "phg": {"correlation": 0.3, "adj_p_val": 0.3},
+                }
+            ]
+        )
+        result = ct_to_csv.transform_ct_to_csv(
+            datasets={"ui_config": ui_config, "disease_correlation": source},
+            ui_config_page="Disease Correlation",
+            ui_config_dropdown="CONSENSUS NETWORK MODULES",
+            explode_fields=["correlation", "adj_p_val"],
+        )
+        # Exactly one heatmap/correlation/adj_p_val block, inserted at the position of the first
+        # heat_map column (CBE) -- not duplicated for DLPFC and PHG.
+        assert list(result.columns) == [
+            "name",
+            "heat_map",
+            "correlation",
+            "adj_p_val",
+            "model_type",
+        ]
+        assert len(result) == 3
+        assert set(result["heat_map"]) == {"CBE", "DLPFC", "PHG"}
+
+    def test_empty_source_returns_empty_dataframe_with_correct_columns(self):
+        ui_config = _ui_config_df(
+            [
+                {
+                    "page": "Mouse Model Overview",
+                    "dropdowns": [],
+                    "columns": [
+                        {"data_key": "name", "type": "primary", "is_exported": True},
+                        {"data_key": "model_type", "type": "text", "is_exported": True},
+                    ],
+                }
+            ]
+        )
+        source = pd.DataFrame(columns=["name", "model_type"])
+        result = ct_to_csv.transform_ct_to_csv(
+            datasets={"ui_config": ui_config, "model_overview": source},
+            ui_config_page="Mouse Model Overview",
+        )
+        assert list(result.columns) == ["name", "model_type"]
+        assert len(result) == 0
+
+    # --- Steps 6-7: per-record classification and row emission ---
+
+    def test_dict_value_for_non_link_non_explode_column_raises(self):
+        """A column typed "text" (not a link or _EXPLODE_TYPES type) is only ever expected to
+        hold a scalar value. A dict value there signals a ui_config/data mismatch and must raise,
+        rather than silently writing the dict's repr into the CSV cell."""
+        ui_config = _ui_config_df(
+            [
+                {
+                    "page": "Mouse Model Overview",
+                    "dropdowns": [],
+                    "columns": [
+                        {"data_key": "name", "type": "primary", "is_exported": True},
+                        {"data_key": "metadata", "type": "text", "is_exported": True},
+                    ],
+                }
+            ]
+        )
+        source = pd.DataFrame([{"name": "LOAD2", "metadata": {"foo": "bar"}}])
+        with pytest.raises(ValueError) as exc_info:
+            ct_to_csv.transform_ct_to_csv(
+                datasets={"ui_config": ui_config, "model_overview": source},
+                ui_config_page="Mouse Model Overview",
+            )
+        assert "metadata" in str(exc_info.value)
+        assert "text" in str(exc_info.value)
+
+    def test_dict_value_for_excluded_non_explode_column_does_not_raise(self):
+        """An excluded (`is_exported: False`) column is skipped entirely before its type is ever
+        inspected, so a dict value there must not trigger the non-explode-type dict check.
+        """
+        ui_config = _ui_config_df(
+            [
+                {
+                    "page": "Mouse Model Overview",
+                    "dropdowns": [],
+                    "columns": [
+                        {"data_key": "name", "type": "primary", "is_exported": True},
+                        {
+                            "data_key": "metadata",
+                            "type": "text",
+                            "is_exported": False,
+                        },
+                    ],
+                }
+            ]
+        )
+        source = pd.DataFrame([{"name": "LOAD2", "metadata": {"foo": "bar"}}])
+        result = ct_to_csv.transform_ct_to_csv(
+            datasets={"ui_config": ui_config, "model_overview": source},
+            ui_config_page="Mouse Model Overview",
+        )
+        assert list(result.columns) == ["name"]
+        assert len(result) == 1
+        assert result.iloc[0]["name"] == "LOAD2"
+
+    def test_undeclared_dict_valued_key_is_skipped(self):
+        ui_config = _ui_config_df(
+            [
+                {
+                    "page": "Mouse Model Overview",
+                    "dropdowns": [],
+                    "columns": [
+                        {"data_key": "name", "type": "primary", "is_exported": True},
+                    ],
+                }
+            ]
+        )
+        source = pd.DataFrame(
+            [{"name": "LOAD2", "undeclared_field": {"some": "value"}}]
+        )
+        result = ct_to_csv.transform_ct_to_csv(
+            datasets={"ui_config": ui_config, "model_overview": source},
+            ui_config_page="Mouse Model Overview",
+        )
+        assert list(result.columns) == ["name"]
+        assert len(result) == 1
+        assert result.iloc[0]["name"] == "LOAD2"
+
+    def test_excluded_link_column_with_dict_value_does_not_explode(self):
+        ui_config = _ui_config_df(
+            [
+                {
+                    "page": "Mouse Model Overview",
+                    "dropdowns": [],
+                    "columns": [
+                        {"data_key": "name", "type": "primary", "is_exported": True},
+                        {
+                            "data_key": "internal_notes",
+                            "type": "link_internal",
+                            "is_exported": False,
+                        },
+                    ],
+                }
+            ]
+        )
+        source = pd.DataFrame(
+            [
+                {
+                    "name": "LOAD2",
+                    "internal_notes": {"link_url": "models/LOAD2/notes"},
+                }
+            ]
+        )
+        result = ct_to_csv.transform_ct_to_csv(
+            datasets={"ui_config": ui_config, "model_overview": source},
+            ui_config_page="Mouse Model Overview",
+        )
+        assert list(result.columns) == ["name"]
+        # The excluded link's dict value must not be misclassified as a heatmap to explode.
+        assert len(result) == 1
+        assert result.iloc[0]["name"] == "LOAD2"
+
+    def test_multiple_excluded_heat_map_columns_emit_one_fixed_row(self):
+        ui_config = _ui_config_df(
+            [
+                {
+                    "page": "Disease Correlation",
+                    "dropdowns": ["CONSENSUS NETWORK MODULES"],
+                    "columns": [
+                        {"data_key": "name", "type": "primary", "is_exported": True},
+                        {"data_key": "IFG", "type": "heat_map", "is_exported": False},
+                        {"data_key": "PHG", "type": "heat_map", "is_exported": False},
+                        {"data_key": "TCX", "type": "heat_map", "is_exported": False},
+                    ],
+                }
+            ]
+        )
+        # Source columns are already standardized, matching what the real pipeline produces for
+        # ui_config's "IFG"/"PHG"/"TCX" data_key values.
+        source = pd.DataFrame(
+            [
+                {
+                    "name": "LOAD2",
+                    "ifg": {"correlation": 0.5, "adj_p_val": 0.01},
+                    "phg": {"correlation": 0.6, "adj_p_val": 0.02},
+                    "tcx": {"correlation": 0.7, "adj_p_val": 0.03},
+                }
+            ]
+        )
+        result = ct_to_csv.transform_ct_to_csv(
+            datasets={"ui_config": ui_config, "disease_correlation": source},
+            ui_config_page="Disease Correlation",
+            ui_config_dropdown="CONSENSUS NETWORK MODULES",
+        )
+        assert list(result.columns) == ["name"]
+        # Three excluded heatmaps on the same record must not multiply into three rows.
+        assert len(result) == 1
+        assert result.iloc[0]["name"] == "LOAD2"
+
+    def test_matches_standardized_source_column_and_restores_original_heatmap_value(
+        self,
+    ):
+        """Regression test: `process_dataset()` runs every source DataFrame through
+        `utils.standardize_column_names()` before this transform runs, so a ui_config `data_key`
+        with a space/mixed case (e.g. "4 months") must still match the resulting standardized
+        source column ("4_months") -- and the `heat_map` column must still show the *original*
+        ui_config label ("4 months"), matching the CT application's own CSV export, not the
+        standardized form used only for matching."""
+        ui_config = _ui_config_df(
+            [
+                {
+                    "page": "Differential Expression",
+                    "dropdowns": ["RNA - DIFFERENTIAL EXPRESSION"],
+                    "columns": [
+                        {"data_key": "name", "type": "primary", "is_exported": True},
+                        {
+                            "data_key": "4 months",
+                            "type": "heat_map",
+                            "is_exported": True,
+                        },
+                    ],
+                }
+            ]
+        )
+        source = pd.DataFrame(
+            [{"name": "LOAD2", "4_months": {"log2_fc": 1.2, "adj_p_val": 0.03}}]
+        )
+        result = ct_to_csv.transform_ct_to_csv(
+            datasets={"ui_config": ui_config, "rna_de_aggregate": source},
+            ui_config_page="Differential Expression",
+            ui_config_dropdown="RNA - DIFFERENTIAL EXPRESSION",
+            explode_fields=["log2_fc", "adj_p_val"],
+        )
+        assert len(result) == 1
+        assert result.iloc[0]["heat_map"] == "4 months"
+        assert result.iloc[0]["log2_fc"] == 1.2
+        assert result.iloc[0]["adj_p_val"] == 0.03
+
+    def test_missing_measurement_for_one_exploded_column_is_skipped_without_error(self):
+        """Regression test: a record doesn't necessarily have every possible dynamic column
+        populated (e.g. a model with no measurement for one particular age timepoint) -- such
+        columns hold NaN/None rather than a dict. This previously raised
+        `AttributeError: 'float' object has no attribute 'get'` against real rna_de_aggregate
+        data; it must instead simply contribute no row for that column, while other populated
+        columns on the same record still explode normally."""
+        ui_config = _ui_config_df(
+            [
+                {
+                    "page": "Differential Expression",
+                    "dropdowns": ["RNA - DIFFERENTIAL EXPRESSION"],
+                    "columns": [
+                        {"data_key": "name", "type": "primary", "is_exported": True},
+                        {
+                            "data_key": "4 months",
+                            "type": "heat_map",
+                            "is_exported": True,
+                        },
+                        {
+                            "data_key": "12 months",
+                            "type": "heat_map",
+                            "is_exported": True,
+                        },
+                    ],
+                }
+            ]
+        )
+        source = pd.DataFrame(
+            [
+                {
+                    "name": "LOAD2",
+                    "4_months": {"log2_fc": 1.2, "adj_p_val": 0.03},
+                    "12_months": float("nan"),
+                }
+            ]
+        )
+        result = ct_to_csv.transform_ct_to_csv(
+            datasets={"ui_config": ui_config, "rna_de_aggregate": source},
+            ui_config_page="Differential Expression",
+            ui_config_dropdown="RNA - DIFFERENTIAL EXPRESSION",
+            explode_fields=["log2_fc", "adj_p_val"],
+        )
+        assert len(result) == 1
+        assert result.iloc[0]["heat_map"] == "4 months"
+        assert result.iloc[0]["log2_fc"] == 1.2
+
+    def test_columns_are_exploded_into_rows(self):
+        # Two entries match the same (page, dropdowns[0]) -- mirroring the real shape where each
+        # cluster/tissue view declares a different subset of dynamic column names. Since
+        # "PHG" is only declared in the second entry, this verifies that column metadata
+        # is gathered across every matching entry, not just the first.
+        ui_config = _ui_config_df(
+            [
+                {
+                    "page": "Disease Correlation",
+                    "dropdowns": ["CONSENSUS NETWORK MODULES", "Cluster A"],
+                    "columns": [
+                        {"data_key": "name", "type": "primary", "is_exported": True},
+                        {"data_key": "cluster", "type": "text", "is_exported": True},
+                        {"data_key": "IFG", "type": "heat_map", "is_exported": True},
+                        {"data_key": "model_type", "type": "text", "is_exported": True},
+                    ],
+                },
+                {
+                    "page": "Disease Correlation",
+                    "dropdowns": ["CONSENSUS NETWORK MODULES", "Cluster B"],
+                    "columns": [
+                        {"data_key": "name", "type": "primary", "is_exported": True},
+                        {"data_key": "cluster", "type": "text", "is_exported": True},
+                        {"data_key": "PHG", "type": "heat_map", "is_exported": True},
+                        {"data_key": "model_type", "type": "text", "is_exported": True},
+                    ],
+                },
+            ]
+        )
+        # Source column names are already standardized (lowercase), matching what
+        # `utils.standardize_column_names` produces upstream in `process_dataset` -- ui_config's
+        # "IFG"/"PHG" `data_key` values are display labels and are never standardized themselves.
+        source = pd.DataFrame(
+            [
+                {
+                    "name": "LOAD2",
+                    "cluster": "Cluster A",
+                    "model_type": "Familial AD",
+                    "ifg": {"correlation": 0.5, "adj_p_val": 0.01},
+                    "phg": {"correlation": 0.7, "adj_p_val": 0.02},
+                }
+            ]
+        )
+        result = ct_to_csv.transform_ct_to_csv(
+            datasets={"ui_config": ui_config, "disease_correlation": source},
+            ui_config_page="Disease Correlation",
+            ui_config_dropdown="CONSENSUS NETWORK MODULES",
+            explode_fields=["correlation", "adj_p_val"],
+        )
+        assert list(result.columns) == [
+            "name",
+            "cluster",
+            "heat_map",
+            "correlation",
+            "adj_p_val",
+            "model_type",
+        ]
+        assert len(result) == 2
+        assert set(result["heat_map"]) == {"IFG", "PHG"}
+        ifg_row = result[result["heat_map"] == "IFG"].iloc[0]
+        assert ifg_row["correlation"] == 0.5
+        assert ifg_row["adj_p_val"] == 0.01
+        assert ifg_row["name"] == "LOAD2"
+        phg_row = result[result["heat_map"] == "PHG"].iloc[0]
+        assert phg_row["correlation"] == 0.7
+        assert phg_row["adj_p_val"] == 0.02
+        assert phg_row["name"] == "LOAD2"
+
+    def test_no_exported_explode_columns_emits_one_row_per_record(self):
+        ui_config = _ui_config_df(
+            [
+                {
+                    "page": "Mouse Model Overview",
+                    "dropdowns": [],
+                    "columns": [
+                        {"data_key": "name", "type": "primary", "is_exported": True},
+                        {"data_key": "model_type", "type": "text", "is_exported": True},
+                    ],
+                }
+            ]
+        )
+        source = pd.DataFrame([{"name": "LOAD2", "model_type": "Familial AD"}])
+        result = ct_to_csv.transform_ct_to_csv(
+            datasets={"ui_config": ui_config, "model_overview": source},
+            ui_config_page="Mouse Model Overview",
+        )
+        assert list(result.columns) == ["name", "model_type"]
+        assert len(result) == 1
+        assert result.iloc[0]["name"] == "LOAD2"
+
+    def test_multiple_link_columns_resolve_independently(self):
+        """Mirrors model_overview's real shape, which has several link_internal/link_external
+        columns on the same record. Confirms each resolves correctly without interfering with
+        the other."""
+        ui_config = _ui_config_df(
+            [
+                {
+                    "page": "Mouse Model Overview",
+                    "dropdowns": [],
+                    "columns": [
+                        {"data_key": "name", "type": "primary", "is_exported": True},
+                        {
+                            "data_key": "pathology",
+                            "type": "link_internal",
+                            "is_exported": True,
+                        },
+                        {
+                            "data_key": "study_data",
+                            "type": "link_external",
+                            "is_exported": True,
+                        },
+                    ],
+                }
+            ]
+        )
+        source = pd.DataFrame(
+            [
+                {
+                    "name": "LOAD2",
+                    "pathology": {"link_url": "models/LOAD2/pathology"},
+                    "study_data": {
+                        "link_url": "https://adknowledgeportal.synapse.org/Explore/Studies?Study=syn123"
+                    },
+                }
+            ]
+        )
+        result = ct_to_csv.transform_ct_to_csv(
+            datasets={"ui_config": ui_config, "model_overview": source},
+            ui_config_page="Mouse Model Overview",
+            expansion_prefix="https://modeladexplorer.org/",
+        )
+        assert (
+            result.iloc[0]["pathology"]
+            == "https://modeladexplorer.org/models/LOAD2/pathology"
+        )
+        assert (
+            result.iloc[0]["study_data"]
+            == "https://adknowledgeportal.synapse.org/Explore/Studies?Study=syn123"
+        )
+
+    def test_link_text_fields_export_link_text(self):
+        ui_config = _ui_config_df(
+            [
+                {
+                    "page": "Differential Expression",
+                    "dropdowns": [
+                        "RNA - DIFFERENTIAL EXPRESSION",
+                        "Tissue - Hemibrain",
+                    ],
+                    "columns": [
+                        {
+                            "data_key": "name",
+                            "type": "link_internal",
+                            "is_exported": True,
+                        },
+                    ],
+                }
+            ]
+        )
+        source = pd.DataFrame(
+            [{"name": {"link_url": "models/LOAD2", "link_text": "LOAD2"}}]
+        )
+        result = ct_to_csv.transform_ct_to_csv(
+            datasets={"ui_config": ui_config, "rna_de_aggregate": source},
+            ui_config_page="Differential Expression",
+            ui_config_dropdown="RNA - DIFFERENTIAL EXPRESSION",
+            link_text_fields=["name"],
+            expansion_prefix="https://modeladexplorer.org/",
+        )
+        assert result.iloc[0]["name"] == "LOAD2"
+
+    def test_ui_config_link_url_fallback(self):
+        ui_config = _ui_config_df(
+            [
+                {
+                    "page": "Marmoset Model Overview",
+                    "dropdowns": [],
+                    "columns": [
+                        {"data_key": "name", "type": "primary", "is_exported": True},
+                        {
+                            "data_key": "study_data",
+                            "type": "link_external",
+                            "is_exported": True,
+                            "link_url": "https://adknowledgeportal.synapse.org/...?Study=syn61849889_ui_config",
+                        },
+                    ],
+                }
+            ]
+        )
+        source = pd.DataFrame([{"name": "PSEN1"}])
+        result = ct_to_csv.transform_ct_to_csv(
+            datasets={"ui_config": ui_config, "marmo_overview": source},
+            ui_config_page="Marmoset Model Overview",
+        )
+        assert (
+            result.iloc[0]["study_data"]
+            == "https://adknowledgeportal.synapse.org/...?Study=syn61849889_ui_config"
+        )
+
+    def test_ui_config_link_text_fallback(self):
+        ui_config = _ui_config_df(
+            [
+                {
+                    "page": "Differential Expression",
+                    "dropdowns": [
+                        "RNA - DIFFERENTIAL EXPRESSION",
+                        "Tissue - Hemibrain",
+                    ],
+                    "columns": [
+                        {
+                            "data_key": "name",
+                            "type": "link_internal",
+                            "is_exported": True,
+                            "link_text": "LOAD2",
+                        },
+                    ],
+                }
+            ]
+        )
+        source = pd.DataFrame([{"name": {"link_url": "models/LOAD2"}}])
+        result = ct_to_csv.transform_ct_to_csv(
+            datasets={"ui_config": ui_config, "rna_de_aggregate": source},
+            ui_config_page="Differential Expression",
+            ui_config_dropdown="RNA - DIFFERENTIAL EXPRESSION",
+            link_text_fields=["name"],
+            expansion_prefix="https://modeladexplorer.org/",
+        )
+        assert result.iloc[0]["name"] == "LOAD2"
