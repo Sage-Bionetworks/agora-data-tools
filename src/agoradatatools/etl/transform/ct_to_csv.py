@@ -10,6 +10,8 @@ Transform parameters:
   The base URL to prepend to internal URL fragments
 - link_text_fields (optional)
   A list of standardized link column names to export as text
+- explode_column_name (optional)
+  The column name to use for the explode column; defaults to the column type
 - explode_fields (required if nested Dicts are configured for export)
   A list of the nested Dict fields to explode on export
 
@@ -207,7 +209,7 @@ def transform_ct_to_csv(
     explode_fields: Optional[List[str]] = None,
     link_text_fields: Optional[List[str]] = None,
     expansion_prefix: str = "",
-    explode_column_name: str = "heatmap",
+    explode_column_name: Optional[str] = None,
 ) -> pd.DataFrame:
     """Reshapes a CT dataset's JSON output into its CSV export shape, driven by ui_config.
 
@@ -254,7 +256,7 @@ def transform_ct_to_csv(
             column's link_url is exported.
         explode_column_name: Output column name for the column that contains each
             exploded column's name (e.g. brain region, module name, or age time point). Defaults
-            to "heatmap".
+            to the exploded column's ui_config `type` (e.g. "heat_map").
 
     Returns:
         pd.DataFrame: The reshaped CSV-ready DataFrame, in ui_config-derived column order.
@@ -312,14 +314,16 @@ def transform_ct_to_csv(
             "column's relative link_url can't be expanded into an absolute URL without one."
         )
 
-    has_explode_column = any(
-        col["type"] in _EXPLODE_TYPES for col in exported_columns.values()
-    )
-    if has_explode_column and not explode_fields:
+    explode_types = {
+        col["type"] for col in exported_columns.values() if col["type"] in _EXPLODE_TYPES
+    }
+    if explode_types and not explode_fields:
         raise ValueError(
             f"ui_config page={ui_config_page!r}, dropdown={ui_config_dropdown!r} has a column "
             f"to explode (type in {_EXPLODE_TYPES}), but no explode_fields were configured."
         )
+    if explode_column_name is None and explode_types:
+        explode_column_name = next(iter(explode_types))
 
     # Column ordering is stable across all matching ui_config entries (by design to ensure consistent UX),
     # so only the first entry's order is used. While the declared dynamic columns may vary, their relative
