@@ -25,6 +25,7 @@ datasets:
           ui_config_page: "Disease Correlation"
           ui_config_dropdown: "CONSENSUS NETWORK MODULES"
           explode_fields: [ correlation, adj_p_val ]
+          explode_column_name: heatmap
       gx_enabled: false
 
   - marmoset_model_overview:
@@ -62,6 +63,7 @@ datasets:
           ui_config_page: "Differential Expression"
           ui_config_dropdown: "PROTEIN - DIFFERENTIAL EXPRESSION"
           explode_fields: [ log2_fc, adj_p_val ]
+          explode_column_name: heatmap
           link_text_fields: [name]
       gx_enabled: false
 
@@ -76,5 +78,6 @@ datasets:
           ui_config_page: "Differential Expression"
           ui_config_dropdown: "RNA - DIFFERENTIAL EXPRESSION"
           explode_fields: [ log2_fc, adj_p_val ]
+          explode_column_name: heatmap
           link_text_fields: [name]
       gx_enabled: false
