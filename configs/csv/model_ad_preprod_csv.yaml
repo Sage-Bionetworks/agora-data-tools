@@ -2,7 +2,7 @@ destination: &dest syn51498091 # preprod
 staging_path: ./staging/model_ad/csv
 gx_folder: syn59934608         # preprod
 gx_table: syn71888382          # preprod
-app_url: &url_prefix https://modeladexplorer.org/
+app_base_url: &app_base_url https://modeladexplorer.org/
 
 # Reusable file reference anchors used by datasets below.
 files:
@@ -36,7 +36,7 @@ datasets:
       custom_transformations:
         transform_ct_to_csv:
           ui_config_page: "Marmoset Model Overview"
-          expansion_prefix: *url_prefix
+          expansion_prefix: *app_base_url
       gx_enabled: false
 
   - mouse_model_overview:
@@ -48,7 +48,7 @@ datasets:
       custom_transformations:
         transform_ct_to_csv:
           ui_config_page: "Mouse Model Overview"
-          expansion_prefix: *url_prefix
+          expansion_prefix: *app_base_url
       gx_enabled: false
 
   - differential_expression_protein_differential_expression:
