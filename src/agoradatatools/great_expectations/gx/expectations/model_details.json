@@ -368,6 +368,13 @@
                 "minLength": 1,
                 "type": "string"
               },
+              "result_order": {
+                "items": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "type": "array"
+              },
               "tissue": {
                 "enum": [
                   "Cerebral Cortex",
@@ -395,6 +402,7 @@
               "age",
               "units",
               "y_axis_max",
+              "result_order",
               "data"
             ],
             "type": "object"
@@ -472,6 +480,13 @@
                 "minLength": 1,
                 "type": "string"
               },
+              "result_order": {
+                "items": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "type": "array"
+              },
               "tissue": {
                 "enum": [
                   "Cerebral Cortex",
@@ -501,6 +516,7 @@
               "age",
               "units",
               "y_axis_max",
+              "result_order",
               "data"
             ],
             "type": "object"
