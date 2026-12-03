@@ -301,7 +301,19 @@ class TestGreatExpectationsRunner:
     def test_run_when_expectation_suite_exists_and_dataset_path_is_csv(
         self,
     ):
-        self.good_runner.dataset_path = "./tests/test_assets/gx/nominated_drugs.csv"
+        """`run()` branches on `dataset_path`'s extension to decide how to load the dataset --
+        this is our own dispatch logic, not something GX itself is aware of. The `.csv` branch
+        must use `pd.read_csv` (not `pd.read_json`) and must never call
+        `convert_nested_columns_to_json`, since CSV output has already been fully flattened by
+        `df_to_csv()` before being written (list values comma-joined, link fields collapsed to a
+        single string) -- there's nothing nested left to convert. `nested_columns` is deliberately
+        set here to confirm the CSV branch ignores it even if a dataset's config mistakenly sets
+        `gx_nested_columns` (a setting intended only for JSON datasets).
+
+        The dataset_path below is never actually read from disk -- `pd.read_csv` is mocked below,
+        so this is just a placeholder string exercising the `.csv`-suffix branch.
+        """
+        self.good_runner.dataset_path = "./not_a_real_file.csv"
         with patch.object(
             self.good_runner, "check_if_expectation_suite_exists", return_value=True
         ) as patch_check_if_expectation_suite_exists, patch.object(
