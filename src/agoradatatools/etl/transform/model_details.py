@@ -89,7 +89,7 @@ def transform_model_details(
     Transforms the model_details souce files into a structured format for Model AD.
 
     Source Files: model_metadata (syn76069176), model_genetic_modifications (syn76147521),
-    pathology (syn61357279), biomarkers (syn61250724)
+    pathology (syn61357279), biomarkers (syn61250724), genotype_label_map (syn69014401)
 
     Expected Transformations:
         1. Column renames are applied to Pathology and Biomarkers:
@@ -100,6 +100,9 @@ def transform_model_details(
         3. Biomarker measure (pre-transform in source file) aka evidence_type (post-transform
         in output file)values use &beta; entity codes, instead of beta string literals
         4. Human Ensembl IDs and gene symbols are used in place of mouse values for human transgenes
+        5. Each model's biomarkers and pathology entries are annotated with the 'result_order' from genotype_label_map.
+           In practice every model with biomarker/pathology data also has a genotype_label_map entry, but in case a
+           model does not, the 'result_order' will default to an empty list.
 
     Args:
         datasets (dict[str, pd.DataFrame]): Dictionary of dataset names mapped to their DataFrame.
