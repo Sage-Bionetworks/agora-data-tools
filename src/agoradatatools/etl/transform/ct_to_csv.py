@@ -4,19 +4,19 @@ Generically transforms "Comparison Tool" (CT) JSON datasets into their CSV expor
 Transform parameters:
 - ui_config_page (required)
   The `page` value of the corresponding `ui_config` object(s)
-- ui_config_dropdown (required if ui_config.dropdowns is populated)
+- ui_config_dropdown (required if ui_config.dropdowns[0] is populated with >1 value for the specified ui_config_page)
   The `dropdowns[0]` value of the corresponding `ui_config` object(s)
 - expansion_prefix (required if link_internal columns export a link_url)
   The base URL to prepend to internal URL fragments
 - link_text_fields (optional)
-  A list of standardized link column names to export as text
+  A list of standardized link column names to export with link_text instead of link_url values
 - explode_column_name (optional)
-  The column name to use for the explode column; defaults to the column type
+  The column name to use for the explode column; defaults to the column's type
 - explode_fields (required if nested Dicts are configured for export)
   A list of the nested Dict fields to explode on export
 
 Column order and column inclusion are driven by the corresponding `ui_config`
-object, as specified by the `ui_config_page` & `ui_config_dropdown` transform parameters. This
+object(s), as specified by the `ui_config_page` & `ui_config_dropdown` transform parameters. This
 ensures that the csv files generated here align with the csv files that are dynamically generated
 by the corresponding CT interface at runtime.
 
@@ -34,11 +34,11 @@ To export non-link columns that contain nested fields, that column's type must b
 and you must specify at least one nested field to export using the `explode_fields` transform parameter.
 The resulting csv will contain a row for each exploded column in a record, as well as an additional column
 that's populated with the exploded column's `data_key` across all exploded rows. That additional column's
-name defaults to `heatmap`, but can be explicitly set using the `explode_column_name` transform parameter.
+name defaults to the column's type, but can be explicitly set using the `explode_column_name` transform parameter.
 
 Any other exported column (one not typed in `_EXPLODE_TYPES` or a link type) is expected to hold a
-scalar value. A dict value found there raises a `ValueError`, since that signals a ui_config/data
-mismatch (e.g. a column typed "text" that actually holds nested data) rather than being silently
+scalar value. A dict value found there raises a `ValueError`, since that signals a mismatch across ui_config
+and the data (e.g. a column typed "text" that actually holds nested data) rather than being silently
 written into the csv as the dict's string representation.
 
 Required Inputs:
@@ -56,7 +56,7 @@ from agoradatatools.etl.utils import (
 )
 
 # All ct_to_csv datasets require these ui_config columns; the columns in the
-# input CT datasets (JSON) vary so we don't attempt input data validation.
+# input CT JSON datasets vary so we don't attempt input data validation.
 REQUIRED_INPUT = {
     "ui_config": ["page", "dropdowns", "columns"],
 }
