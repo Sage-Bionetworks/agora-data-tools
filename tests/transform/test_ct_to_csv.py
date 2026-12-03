@@ -149,6 +149,30 @@ class TestTransformCtToCsv:
                 ui_config_page="Mouse Model Overview",
             )
 
+    @pytest.mark.parametrize(
+        "dataset, missing_column",
+        [
+            (dataset, column)
+            for dataset, columns in ct_to_csv.REQUIRED_INPUT.items()
+            for column in columns
+        ],
+    )
+    def test_fails_on_missing_required_columns(self, dataset, missing_column):
+        """Tests that the transform raises a ValueError when any required column is missing from
+        a required dataset."""
+        datasets = {
+            "ui_config": pd.DataFrame(
+                [{"page": "Mouse Model Overview", "dropdowns": [], "columns": []}]
+            ),
+            "model_overview": pd.DataFrame([{"name": "LOAD2"}]),
+        }
+        datasets[dataset] = datasets[dataset].drop(columns=[missing_column])
+        with pytest.raises(ValueError):
+            ct_to_csv.transform_ct_to_csv(
+                datasets=datasets,
+                ui_config_page="Mouse Model Overview",
+            )
+
     # --- Step 2: resolving matching ui_config entries (page/dropdown) ---
 
     def test_no_matching_ui_config_page_raises(self):
