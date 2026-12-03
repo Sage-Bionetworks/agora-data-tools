@@ -70,7 +70,7 @@ COLUMN_RULES = {
 }
 
 
-def add_result_order(entries: list[dict], result_order: list[str]) -> None:
+def add_result_order(entries: list[dict[str, Any]], result_order: list[str]) -> None:
     """
     Add 'result_order' to each entry, placing it before 'data' so metadata is easy
     to scan without scrolling past a potentially large 'data' list.
