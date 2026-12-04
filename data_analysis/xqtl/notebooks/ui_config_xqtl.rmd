@@ -2,7 +2,7 @@
 title: "Create xQTL ui_config source file"
 related issues: QTL-104
 ---
-This notebook generates the ui_config.json source file (syn77129966) containing the data required to construct Comparison Tool interfaces for the xQTL Explorer.
+This notebook generates the ui_config.json source file (syn77143753) containing the data required to construct Comparison Tool interfaces for the xQTL Explorer.
 
 Interfaces that are currently handled by this notebook:
 * eQTL CT
@@ -26,10 +26,8 @@ Install required packages:
 - synapser (also requires a Synapse account with an auth token)
 - jsonlite
 ```{r}
-if (!require("synapser", quietly = TRUE)) {
-  install.packages("synapser", repos = c("http://ran.synapse.org",
-                                         "https://cloud.r-project.org"))
-}
+source(file.path("..", "..", "setup_synapser.R"))  # pins synapser and sets up its dedicated venv
+setup_synapser()
 if (!require("jsonlite", quietly = TRUE)) { install.packages("jsonlite") }
 if (!require("purrr")) { install.packages("purrr") }
 if (!require("stringr")) { install.packages("stringr") }
@@ -103,7 +101,7 @@ validate_hex_color <- function(color, field_name, column_name) {
 # - tooltip: The tooltip display value for the column name
 #   -- Specify NA for column names that need no explanatory tooltip, and for hidden columns
 # - sort_tooltip: The tooltip display value for the column sort indicator
-#   -- This key is always omitted for columns with the primary type, and for hidden columns
+#   -- This key is always omitted for hidden columns
 #   -- Specify NA to use the default sort_tooltip value for any other column: "Sort by <name> value"
 # - link_url: The optional default target URL for columns with a link_* type
 #   -- Specify NA for columns with other types
@@ -205,10 +203,9 @@ data_sources <- character()
 
 # Download a file from Synapse by synId and read it into a dataframe
 # - synId: The synapseId of the file to download
-# - name: The name to assign to the resulting dataframe or vector
 # - type: The type of file being downloaded
 #   -- Supports: tsv, csv, json, txt
-download_file <- function(synId, df_name, type) {
+download_file <- function(synId, type) {
 
   synLogin()
 
@@ -250,13 +247,13 @@ download_file <- function(synId, df_name, type) {
 
 ```{r}
 # download source files from synapse
-columns <- download_file("syn77143572", columns ,"csv")
-filters <- download_file("syn77143748", filters ,"csv")
-labels <- download_file("syn77171904", labels, "csv")
+columns <- download_file("syn77143572", "csv")
+filters <- download_file("syn77143748", "csv")
+labels <- download_file("syn77171904", "csv")
 
 # extract filter values from display label mapping file
 cell_class_values <- str_sort(unique(labels$cell_class))
-cell_subclass_values <- str_sort(labels$cell_subclass)
+cell_subclass_values <- str_sort(unique(labels$cell_subclass))
 
 
 filter_vals <- list(
@@ -264,7 +261,11 @@ filter_vals <- list(
   c("rs6560830","rs181605000","rs10904178","rs181749526","rs7909677","rs3866489","rs189357902"),
   c("ZMYND11","DIP2C","LARP4B","GTPBP4","IDI2","IDI2-AS1","IDI1","WDR37"),
   cell_class_values,
-  cell_subclass_values
+  cell_subclass_values,
+  c("1", "2", "3", "4", "5", "6", "7", "8", "9", "10",
+  "11", "12", "13", "14", "15", "16", "17", "18", "19", "20",
+  "21", "22", "X", "Y"),
+  c("Down", "Up")
   )
 
 json_list <- list(
@@ -300,7 +301,7 @@ res <- synStore(
           syn_file,
           forceVersion = FALSE,
           used = data_sources,
-          executed = "https://github.com/Sage-Bionetworks/agora-data-tools/blob/dev/data_analysis/xqtl/notebooks/xqtl_ui_config.rmd"
+          executed = "https://github.com/Sage-Bionetworks/agora-data-tools/blob/dev/data_analysis/xqtl/notebooks/ui_config_xqtl.rmd"
         )
 # print synapse_id and new version number
 print(paste0("ID: ", res$id, " v", res$versionNumber, ", Name: ", res$name))
@@ -314,5 +315,5 @@ TESTS
 
 ## Test download_file
 ```{r}
-download_file("syn77140300", eqtl_columns, "csv")
+download_file("syn77143572", "csv")
 ```
