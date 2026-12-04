@@ -9,12 +9,12 @@ from typer import Argument, Option, Typer
 
 from agoradatatools.errors import ADTDataProcessingError, ADTDataValidationError
 from agoradatatools.etl import extract, load, transform, utils, validate
+from agoradatatools.expand import assert_no_unexpanded_folders, expand_and_write
 from agoradatatools.gx import GreatExpectationsRunner
 from agoradatatools.logs import log_time
 from agoradatatools.reporter import ADTGXReporter, DatasetReport
 from agoradatatools.constants import Platform
 from synapseclient.models import Folder
-
 
 logger = logging.getLogger(__name__)
 
@@ -446,6 +446,7 @@ def process_all_files(
         )
 
     config = utils._get_config(config_path=config_path)
+    assert_no_unexpanded_folders(config)
     datasets = config["datasets"]
     destination = config["destination"]
     gx_table = config["gx_table"]
@@ -657,6 +658,38 @@ def release(
         file_id,
         file_version,
     )
+
+
+expand_input_opt = Option(
+    ...,
+    "--input",
+    "-i",
+    help="Path to the expand config (an ordinary ADT config that may contain a folders key).",
+)
+expand_output_opt = Option(
+    ...,
+    "--output",
+    "-o",
+    help="Path to write the expanded config. Written only if expansion succeeds.",
+)
+
+
+@app.command()
+def expand(
+    input_path: str = expand_input_opt,
+    output_path: str = expand_output_opt,
+    auth_token: str = synapse_auth_opt,
+) -> None:
+    """Expand folders keys in a config into one dataset per matching Synapse file.
+
+    Args:
+        input_path: Path to the expand config.
+        output_path: Path to write the expanded config.
+        auth_token: Synapse authentication token. Defaults to environment variable
+            SYNAPSE_AUTH_TOKEN.
+    """
+    syn = utils._login_to_synapse(token=auth_token)
+    expand_and_write(input_path=input_path, output_path=output_path, syn=syn)
 
 
 if __name__ == "__main__":
