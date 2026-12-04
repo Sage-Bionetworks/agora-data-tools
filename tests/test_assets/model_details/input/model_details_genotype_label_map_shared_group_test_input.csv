@@ -1,0 +1,5 @@
+model,model_group,display_label,genotype,result_order,model_type
+LOAD2,LOAD-Combo,Control,LOAD2_noncarrier,1,Late Onset AD
+LOAD3,LOAD-Combo,Control,LOAD3_noncarrier,1,Late Onset AD
+LOAD3,LOAD-Combo,LOAD3,LOAD3_carrier,2,Late Onset AD
+LOAD2,LOAD-Combo,LOAD2,LOAD2_carrier,3,Late Onset AD

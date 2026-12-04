@@ -22,6 +22,11 @@ from agoradatatools.etl.transform.transform_utils.model_ad_transform_utils impor
     process_genetic_modifications,
     zero_pad_jax_ids,
 )
+from agoradatatools.etl.transform.transform_utils.model_ad_expression_utils import (
+    build_model_to_model_group_lookup,
+    determine_result_order,
+    prepare_genotype_label_map,
+)
 
 REQUIRED_INPUT = {
     "model_genetic_modifications": GENETIC_MODIFICATIONS_REQUIRED_COLUMNS,
@@ -29,6 +34,12 @@ REQUIRED_INPUT = {
     "immunohisto_measure_order": [
         "dataset_name",
         "evidence_type",
+    ],
+    "genotype_label_map": [
+        "model",
+        "model_group",
+        "display_label",
+        "result_order",
     ],
     "biomarkers": [
         "name",
@@ -59,6 +70,29 @@ COLUMN_RULES = {
 }
 
 
+def add_result_order(entries: list[dict[str, Any]], result_order: list[str]) -> None:
+    """
+    Add 'result_order' to each entry, placing it before 'data' so metadata is easy
+    to scan without scrolling past a potentially large 'data' list.
+
+    Args:
+        entries (list[dict[str, Any]]): Biomarker and/or pathology entries (as produced
+            by immunohisto_transform) to annotate with result_order. Each entry is
+            assumed to already have a 'data' key.
+        result_order (list[str]): The ordered display labels to attach to every entry.
+
+    Returns:
+        None - the dictionaries are mutated in place.
+
+    Raises:
+        KeyError: If an entry does not already have a 'data' key.
+    """
+    for entry in entries:
+        data = entry.pop("data")
+        entry["result_order"] = result_order
+        entry["data"] = data
+
+
 def transform_model_details(
     datasets: dict[str, pd.DataFrame],
     required_input: dict[str, list[str]] = REQUIRED_INPUT,
@@ -67,7 +101,7 @@ def transform_model_details(
     Transforms the model_details souce files into a structured format for Model AD.
 
     Source Files: model_metadata (syn76069176), model_genetic_modifications (syn76147521),
-    pathology (syn61357279), biomarkers (syn61250724)
+    pathology (syn61357279), biomarkers (syn61250724), genotype_label_map (syn69014401)
 
     Expected Transformations:
         1. Column renames are applied to Pathology and Biomarkers:
@@ -78,6 +112,9 @@ def transform_model_details(
         3. Biomarker measure (pre-transform in source file) aka evidence_type (post-transform
         in output file)values use &beta; entity codes, instead of beta string literals
         4. Human Ensembl IDs and gene symbols are used in place of mouse values for human transgenes
+        5. Each model's biomarkers and pathology entries are annotated with the 'result_order' from genotype_label_map.
+           In practice every model with biomarker/pathology data also has a genotype_label_map entry, but in case a
+           model does not, the 'result_order' will default to an empty list.
 
     Args:
         datasets (dict[str, pd.DataFrame]): Dictionary of dataset names mapped to their DataFrame.
@@ -89,6 +126,12 @@ def transform_model_details(
     Raises:
         ValueError: If required datasets are missing or if required columns are missing from any dataset.
     """
+    # Undo the column rename for genotype_label_map to preserve the 'model' column.
+    if "genotype_label_map" in datasets:
+        datasets["genotype_label_map"] = datasets["genotype_label_map"].rename(
+            columns={"name": "model"}
+        )
+
     check_required_datasets_and_columns(datasets, required_input)
     check_column_rules(datasets, COLUMN_RULES)
 
@@ -110,6 +153,24 @@ def transform_model_details(
     # Prepare biomarker and pathology dataframes
     grouped_biomarkers = immunohisto_transform(datasets, dataset_name="biomarkers")
     grouped_pathology = immunohisto_transform(datasets, dataset_name="pathology")
+
+    # Map each model to its model_group's ordered display labels (every label in the
+    # group), for the result_order.
+    genotype_label_map_df = prepare_genotype_label_map(datasets["genotype_label_map"])
+
+    # Normalize display labels by removing " (UCI)" suffix, if it exists in the label.
+    genotype_label_map_df["display_label"] = genotype_label_map_df[
+        "display_label"
+    ].str.replace(r" \(UCI\)", "", regex=True)
+    model_to_group = build_model_to_model_group_lookup(genotype_label_map_df)
+    order_by_group = {
+        model_group: determine_result_order(group_df)
+        for model_group, group_df in genotype_label_map_df.groupby("model_group")
+    }
+    result_order_by_model = {
+        model: order_by_group[model_group]
+        for model, model_group in model_to_group.items()
+    }
 
     # Convert matching controls and aliases from comma-delimited strings to lists
     for col_name in ["matched_controls", "aliases"]:
@@ -134,6 +195,11 @@ def transform_model_details(
         # Process the biomarkers and pathology datasets for this model
         model_biomarkers = [x for x in grouped_biomarkers if x["name"] == model_name]
         model_pathology = [x for x in grouped_pathology if x["name"] == model_name]
+
+        # Add model's result_order onto every biomarkers/pathology entry, if result_order
+        # is available.
+        result_order = result_order_by_model.get(model_name, [])
+        add_result_order(model_biomarkers + model_pathology, result_order)
 
         # Build the complete model entry
         model_entry = {
