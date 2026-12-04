@@ -31,9 +31,19 @@ def test_read_tsv_into_df():
     with patch.object(pd, "read_csv", return_value=pd.DataFrame()) as patch_pd_read_csv:
         df = extract.read_tsv_into_df(tsv_path="./tests/test_assets/test_file.tsv")
         patch_pd_read_csv.assert_called_once_with(
-            "./tests/test_assets/test_file.tsv", sep="\t"
+            "./tests/test_assets/test_file.tsv", sep="\t", float_precision="round_trip"
         )
         assert isinstance(df, pd.DataFrame)
+
+
+def test_read_tsv_into_df_reads_floats_exactly(tmp_path):
+    # beta, z and p_value strings from the xQTL eQTL sample file (syn78770673) that the
+    # default pandas parser does not read as the nearest float
+    values = ["-8.61179E-18", "-0.00448550930442192", "2.4626685703e-23"]
+    tsv_path = tmp_path / "test_file.tsv"
+    tsv_path.write_text("beta\tz\tp_value\n" + "\t".join(values) + "\n")
+    df = extract.read_tsv_into_df(tsv_path=str(tsv_path))
+    assert df.iloc[0].tolist() == [float(value) for value in values]
 
 
 def test_read_table_into_df(syn):
@@ -180,3 +190,62 @@ def test_get_entity_as_df_async_returns_same_result_as_sync(syn):
 
 def test_get_entity_as_df_async_is_a_coroutine_function():
     assert inspect.iscoroutinefunction(extract.get_entity_as_df_async)
+
+
+READERS = {
+    "csv": extract.read_csv_into_df,
+    "tsv": extract.read_tsv_into_df,
+    "json": extract.read_json_into_df,
+}
+
+MISMATCHED_FORMAT = {"csv": "tsv", "tsv": "csv", "json": "csv"}
+
+# Every reader is tested with every suffix in COMPRESSION_SUFFIXES, so a suffix added
+# there is covered here without editing these tests.
+compressed_reader_cases = pytest.mark.parametrize(
+    "file_format, suffix",
+    [(fmt, suffix) for fmt in READERS for suffix in extract.COMPRESSION_SUFFIXES],
+)
+
+
+def _write_uncompressed_and_compressed(tmp_path, file_format, suffix):
+    # pandas picks the compression from the file name when writing, as it does when reading
+    df = pd.DataFrame({"gene": ["A", "B"], "value": [1, 2]})
+    uncompressed = tmp_path / f"sample.{file_format}"
+    compressed = tmp_path / f"sample.{file_format}{suffix}"
+    for path in (uncompressed, compressed):
+        if file_format == "json":
+            df.to_json(path, orient="records")
+        else:
+            df.to_csv(path, sep="\t" if file_format == "tsv" else ",", index=False)
+    return str(uncompressed), str(compressed)
+
+
+def test_gzip_is_a_supported_compression():
+    assert ".gz" in extract.COMPRESSION_SUFFIXES
+
+
+@compressed_reader_cases
+def test_read_compressed_file_matches_uncompressed(tmp_path, file_format, suffix):
+    uncompressed_path, compressed_path = _write_uncompressed_and_compressed(
+        tmp_path, file_format, suffix
+    )
+    # the compressed file must differ on disk, or this test would prove nothing
+    with open(uncompressed_path, "rb") as plain, open(compressed_path, "rb") as packed:
+        assert plain.read() != packed.read()
+    reader = READERS[file_format]
+    pd.testing.assert_frame_equal(reader(uncompressed_path), reader(compressed_path))
+
+
+@compressed_reader_cases
+def test_read_rejects_compressed_file_without_file_type(file_format, suffix):
+    reader = READERS[file_format]
+    with pytest.raises(ValueError, match="Please make sure *"):
+        reader(f"sample{suffix}")
+
+
+@compressed_reader_cases
+def test_read_rejects_compressed_file_with_mismatched_file_type(file_format, suffix):
+    reader = READERS[file_format]
+    with pytest.raises(ValueError, match="Please make sure *"):
+        reader(f"sample.{MISMATCHED_FORMAT[file_format]}{suffix}")

@@ -7,7 +7,11 @@ gx_table: syn74766241          # preprod
 files:
   # Metadata & Configuration
   - &ui_config                    { name: ui_config                    , format: json , id: syn77143753 }
+  - &eqtl_cell_label_map          { name: eqtl_cell_label_map          , format: csv  , id: syn77171904.2 }
+  - &ens_to_symbol_map            { name: ens_to_symbol_map            , format: csv  , id: syn78854995.1 }
   # QTL Results
+  - &variant_maf                  { name: variant_maf                  , format: tsv  , id: syn78857004.1 }
+  - &eqtl_results_file            { name: eqtl_results_file            , format: tsv  , id: syn78770673.1 }
   # Expression Results
 
 
@@ -21,3 +25,16 @@ datasets:
       gx_nested_columns:
         - columns
         - filters
+
+  - eqtl_results:
+      files:
+        - <<: *eqtl_cell_label_map
+        - <<: *ens_to_symbol_map
+        - <<: *variant_maf
+        - <<: *eqtl_results_file
+      custom_transformations:
+        transform_eqtl_results:
+          cell_type_id: astro
+      final_format: json
+      destination: *dest
+      gx_enabled: false
