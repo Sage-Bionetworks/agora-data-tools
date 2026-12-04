@@ -245,6 +245,41 @@ class TestTransformModelDetails:
         with pytest.raises(error_type, match=error_msg):
             transform_model_details(datasets=datasets)
 
+    def test_model_details_result_order_shared_across_group(self):
+        """Test that two models sharing a model_group receive the same, complete result_order.
+
+        This covers a regression where result_order is computed per-model instead of
+        per-group: LOAD2 and LOAD3 both belong to model_group 'LOAD-Combo', with their
+        result_order values interleaved across genotype_label_map rows (1, 1, 2, 3) so the
+        correct order ('Control', 'LOAD3', 'LOAD2') can't be derived by looking at either
+        model's rows alone. Every biomarkers and pathology entry for both models should
+        carry the full, identically-ordered label list.
+        """
+        input_files = {
+            "biomarkers": "model_details_biomarkers_shared_group_test_input.csv",
+            "model_genetic_modifications": "model_details_model_genetic_modifications_good_test_input.csv",
+            "model_metadata": "model_details_model_metadata_shared_group_test_input.csv",
+            "pathology": "model_details_pathology_shared_group_test_input.csv",
+            "genotype_label_map": "model_details_genotype_label_map_shared_group_test_input.csv",
+        }
+        datasets = {}
+        for dataset_name, file_name in input_files.items():
+            datasets[dataset_name] = pd.read_csv(
+                os.path.join(self.data_files_path, "input", file_name)
+            )
+        datasets["immunohisto_measure_order"] = _load_test_measure_order_config()
+
+        output_data = transform_model_details(datasets=datasets)
+
+        expected_order = ["Control", "LOAD3", "LOAD2"]
+        models_by_name = {model["name"]: model for model in output_data}
+        assert set(models_by_name) == {"LOAD2", "LOAD3"}
+        for model in models_by_name.values():
+            assert model["biomarkers"], "expected at least one biomarkers entry"
+            assert model["pathology"], "expected at least one pathology entry"
+            for entry in model["biomarkers"] + model["pathology"]:
+                assert entry["result_order"] == expected_order
+
     @pytest.mark.parametrize(
         "dataset, missing_column",
         [
