@@ -74,6 +74,18 @@ def add_result_order(entries: list[dict[str, Any]], result_order: list[str]) -> 
     """
     Add 'result_order' to each entry, placing it before 'data' so metadata is easy
     to scan without scrolling past a potentially large 'data' list.
+
+    Args:
+        entries (list[dict[str, Any]]): Biomarker and/or pathology entries (as produced
+            by immunohisto_transform) to annotate with result_order. Each entry is
+            assumed to already have a 'data' key.
+        result_order (list[str]): The ordered display labels to attach to every entry.
+
+    Returns:
+        None - the dictionaries are mutated in place.
+
+    Raises:
+        KeyError: If an entry does not already have a 'data' key.
     """
     for entry in entries:
         data = entry.pop("data")
