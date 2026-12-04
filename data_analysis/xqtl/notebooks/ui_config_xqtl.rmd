@@ -1,0 +1,319 @@
+---
+title: "Create xQTL ui_config source file"
+related issues: QTL-104
+---
+This notebook generates the ui_config.json source file (syn77143753) containing the data required to construct Comparison Tool interfaces for the xQTL Explorer.
+
+Interfaces that are currently handled by this notebook:
+* eQTL CT
+
+This notebook must be updated when the Explorer is updated to:
+* Add a new CT interface
+* Add or modify a column of an existing CT interface
+* Add or modify a CT dropdown menu or dropdown value
+* Add or modify a filterset or filter value
+
+
+Notes:
+* `query_param_key`: Values must be plural, camelCase, and should intelligibly align with the related display values presented to users on the page:
+   - filter.name (filter panels)
+   - filter.short_name (filter chiclets)
+   - column.name (column header)
+
+
+## Library setup
+Install required packages:
+- synapser (also requires a Synapse account with an auth token)
+- jsonlite
+```{r}
+source(file.path("..", "..", "setup_synapser.R"))  # pins synapser and sets up its dedicated venv
+setup_synapser()
+if (!require("jsonlite", quietly = TRUE)) { install.packages("jsonlite") }
+if (!require("purrr")) { install.packages("purrr") }
+if (!require("stringr")) { install.packages("stringr") }
+
+library(synapser)
+library(purrr)
+library(jsonlite)
+library(stringr)
+```
+
+
+## Variables and functions
+Sources the required variables and functions.
+```{r}
+# *******************************
+# STATIC ROW COUNTS (MG-384)
+# *******************************
+# we don't need row_count values CT loading indicators since we've introduced server-side pagination
+eqtl_row_count = NA
+
+# *********
+# FUNCTIONS
+# *********
+
+# Builds a ui_config object from a dataframe containing column info
+# - eqtl_columns: a csv-compatible dataframe containing a row of values per CT column:
+#    - name, type, data_key, tooltip, sort_tooltip, link_url, link_text, is_exported, is_hidden, column_width,
+#      value_tooltip_text_color, value_tooltip_background_color, value_tooltip_data_keys
+# eqtl_filters: a dataframe containing a row of values per CT filterset:
+#    - name, data_key, short_name, query_param_key
+# eqtl_filter_values: A list of lists of filter values; value lists must be in the same order as eqtl_filters
+#   - list(c(eqtl_filters[1]_value list here), c(eqtl_filters[2]_value list here), ...)
+build_eqtl_object <- function(page, eqtl_columns, eqtl_filters, eqtl_filter_values) {
+  columns <- build_columns(eqtl_columns)
+  filters <- build_filters(eqtl_filters, eqtl_filter_values)
+
+  # Assemble the ui_config object
+  list(
+    page = page,
+    dropdowns = list(),
+    row_count = eqtl_row_count,
+    columns = columns,
+    filters = filters
+  )
+}
+
+
+build_columns <- function(page_column_data) {
+
+  columns <- purrr::pmap(page_column_data, build_column)
+  names(columns) <- NULL
+  columns
+}
+
+# Validates a hex color string is present and correctly formatted (e.g. "#3571BE").
+# Returns the color unchanged if valid, NA if the input is NA, or stops with a clear
+# error naming the offending column otherwise.
+validate_hex_color <- function(color, field_name, column_name) {
+  if (is.na(color)) return(NA)
+  if (!grepl("^#[0-9A-Fa-f]{6}$", color)) {
+    stop(paste0("Column '", column_name, "': ", field_name,
+                " must be a '#RRGGBB' hex color, got: '", color, "'"))
+  }
+  color
+}
+
+# Builds a column object
+# - name: The column display name
+#   -- Specify NA for hidden columns; if you specify a different value, it will be ignored
+# - type: The column type
+# - tooltip: The tooltip display value for the column name
+#   -- Specify NA for column names that need no explanatory tooltip, and for hidden columns
+# - sort_tooltip: The tooltip display value for the column sort indicator
+#   -- This key is always omitted for hidden columns
+#   -- Specify NA to use the default sort_tooltip value for any other column: "Sort by <name> value"
+# - link_url: The optional default target URL for columns with a link_* type
+#   -- Specify NA for columns with other types
+# - link_text: The optional default link display text for columns with a link_* type
+#   -- Specify NA for columns with other types
+# - is_exported: Whether this column should be included in CSV data exports
+# - is_hidden: Whether this column should be displayed in the CT table
+# - column_width: Optional override that specifies the column's width, in pixels
+#   -- By default, the column width is automatically calculated
+#   -- Specify a numeric value to specify a fixed width for columns with variable content length / auto widths
+# - value_tooltip_text_color: Optional '#RRGGBB' hex color for the value tooltip's text
+#   -- Specify NA to use the application's default tooltip text color
+# - value_tooltip_background_color: Optional '#RRGGBB' hex color for the value tooltip's background
+#   -- Specify NA to use the application's default tooltip background color
+# - value_tooltip_data_keys: A comma-separated ordered list of data keys whose values populate the tooltip
+#   -- Required if either value_tooltip color field is specified
+#   -- Specify NA to omit value_tooltip entirely
+build_column <- function(name, type, data_key, tooltip, sort_tooltip, link_url, link_text,
+                          is_exported, is_hidden, column_width = NA,
+                          value_tooltip_text_color = NA, value_tooltip_background_color = NA,
+                          value_tooltip_data_keys = NA) {
+
+  # Use the default sort_tooltip if one isn't specified, for non-hidden columns only
+  if (is_hidden == TRUE) { sort_tooltip = NA }
+  else { sort_tooltip = if (!is.na(sort_tooltip)) sort_tooltip else paste("Sort by", name, "value") }
+
+  # Build the optional value_tooltip object; data_keys is required whenever either color is specified
+  has_tooltip_colors <- !is.na(value_tooltip_text_color) || !is.na(value_tooltip_background_color)
+
+  if (is.na(value_tooltip_data_keys)) {
+    if (has_tooltip_colors) {
+      stop(paste0("Column '", name, "' (data_key '", data_key, "'): value_tooltip_text_color/",
+                  "value_tooltip_background_color were specified but value_tooltip_data_keys ",
+                  "is required whenever a value_tooltip is used."))
+    }
+    value_tooltip <- NULL
+  } else {
+    data_keys_list <- trimws(strsplit(value_tooltip_data_keys, ",")[[1]])
+    data_keys_list <- data_keys_list[nzchar(data_keys_list)]  # drop any empty entries
+
+    value_tooltip <- list(
+      text_color = validate_hex_color(value_tooltip_text_color, "value_tooltip_text_color", name),
+      background_color = validate_hex_color(value_tooltip_background_color, "value_tooltip_background_color", name),
+      data_keys = I(data_keys_list)  # I() prevents jsonlite from unboxing a single-element list to a scalar
+    )
+    value_tooltip <- purrr::discard(value_tooltip, ~ is.null(.x) | all(is.na(.x)))
+  }
+
+  column <- list(
+    name = name,
+    type = type,
+    data_key = data_key,
+    tooltip = tooltip,
+    sort_tooltip = sort_tooltip,
+    link_url = link_url ,
+    link_text = link_text,
+    is_exported = is_exported,
+    is_hidden = is_hidden,
+    column_width = column_width,
+    value_tooltip = value_tooltip
+  )
+
+  # Omit keys with NA values
+  clean_column <- purrr::discard(column, ~ is.null(.x) | all(is.na(.x)))
+  clean_column
+}
+
+# Builds a list of filter definitions
+# - filter_defs: A dataframe of filterset info:
+#   - name, type, data_field, short_name, query_param_key, filter_values
+# - filter_vals: A list of lists specifying the filter values for each filterset
+build_filters <- function(filter_defs, filter_values) {
+
+  # Construct list of filters
+  filters <- Map(function(name, type, data_key, short_name, query_param_key, filter_values) {
+
+    filter <- list(
+      name = name,
+      type = type,
+      data_key = data_key,
+      short_name = short_name,
+      query_param_key = query_param_key,
+      values = filter_values
+      )
+
+      # Omit keys with NA values
+      filter <- discard(filter, ~ is.null(.x) | all(is.na(.x)))
+
+    }, filter_defs$name, filter_defs$type, filter_defs$data_key, filter_defs$short_name, filter_defs$query_param_key, filter_values)
+
+  # Remove names to ensure JSON is an array, not object
+  names(filters) <- NULL
+  filters
+}
+
+
+# Vector to store all downloaded synIds for Synapse provenance (populated via download_file function)
+data_sources <- character()
+
+# Download a file from Synapse by synId and read it into a dataframe
+# - synId: The synapseId of the file to download
+# - type: The type of file being downloaded
+#   -- Supports: tsv, csv, json, txt
+download_file <- function(synId, type) {
+
+  synLogin()
+
+  # Capture all downloaded synIds for provenance
+  data_sources <<- c(data_sources, synId)
+
+  input_dir <- file.path("./", "input")
+  id_parts <- strsplit(synId, '.', fixed = TRUE)
+  id_value <- id_parts[[1]][1]
+  version_value <- id_parts[[1]][2]
+
+  if (is.na(version_value)) {
+    version_value <- NULL
+  }
+
+  cat(paste0("Downloading ", synId, "..."))
+  file <- synGet(id_value, version = version_value, downloadLocation = input_dir, ifcollision='overwrite.local')
+  path <- file$path
+
+  cat("\nDownload on:  ", date())
+  cat("\n", synId, "\n- Modified on ", file$properties$modifiedOn, "\n- Version ", file$properties$versionNumber)
+  cat("\npath: ", file$path, "\n")
+
+  if (type == 'txt') {
+    name <- readLines(path)
+  }
+  else {
+    if (type == 'json') { data <- fromJSON(path) }
+    if (type == 'csv' || type == 'table') { data <- read.csv(path, na.strings = c("", "NA")) }
+    if (type == 'tsv') { data <- read.csv(path, sep = "\t") }
+    name <- as.data.frame(data)
+  }
+  name
+}
+
+```
+
+# Generate ui_config.json
+
+```{r}
+# download source files from synapse
+columns <- download_file("syn77143572", "csv")
+filters <- download_file("syn77143748", "csv")
+labels <- download_file("syn77171904", "csv")
+
+# extract filter values from display label mapping file
+cell_class_values <- str_sort(unique(labels$cell_class))
+cell_subclass_values <- str_sort(unique(labels$cell_subclass))
+
+
+filter_vals <- list(
+  # TEMP INJECT FILTER VALS FOR GENES & VARIANTS
+  c("rs6560830","rs181605000","rs10904178","rs181749526","rs7909677","rs3866489","rs189357902"),
+  c("ZMYND11","DIP2C","LARP4B","GTPBP4","IDI2","IDI2-AS1","IDI1","WDR37"),
+  cell_class_values,
+  cell_subclass_values,
+  c("1", "2", "3", "4", "5", "6", "7", "8", "9", "10",
+  "11", "12", "13", "14", "15", "16", "17", "18", "19", "20",
+  "21", "22", "X", "Y"),
+  c("Down", "Up")
+  )
+
+json_list <- list(
+  build_eqtl_object("eQTLs", columns, filters, filter_vals)
+)
+
+json_output <- toJSON(json_list, pretty = TRUE, auto_unbox = TRUE)
+# cat(json_output)
+
+# write json file
+output_dir <- file.path("./", "output")
+if(!dir.exists(output_dir)){
+  dir.create(output_dir)
+}
+
+write(json_output, file.path(output_dir, "ui_config.json"))
+```
+
+
+# Upload to synapse
+**********************************************
+Validate ./output/ui_config.json before upload
+**********************************************
+```{r}
+synLogin()
+syn_file <- File(
+              file.path(output_dir, "ui_config.json"),
+              description = "ui_config.json for xQTL Explorer",
+              parent = "syn75312280"
+            )
+
+res <- synStore(
+          syn_file,
+          forceVersion = FALSE,
+          used = data_sources,
+          executed = "https://github.com/Sage-Bionetworks/agora-data-tools/blob/dev/data_analysis/xqtl/notebooks/ui_config_xqtl.rmd"
+        )
+# print synapse_id and new version number
+print(paste0("ID: ", res$id, " v", res$versionNumber, ", Name: ", res$name))
+
+```
+
+
+-----
+TESTS
+-----
+
+## Test download_file
+```{r}
+download_file("syn77143572", "csv")
+```
