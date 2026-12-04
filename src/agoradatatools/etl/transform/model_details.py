@@ -145,6 +145,11 @@ def transform_model_details(
     # Map each model to its model_group's ordered display labels (every label in the
     # group), for the result_order.
     genotype_label_map_df = prepare_genotype_label_map(datasets["genotype_label_map"])
+
+    # Normalize display labels by removing " (UCI)" suffix, if it exists in the label.
+    genotype_label_map_df["display_label"] = genotype_label_map_df[
+        "display_label"
+    ].str.replace(r" \(UCI\)", "", regex=True)
     model_to_group = build_model_to_model_group_lookup(genotype_label_map_df)
     order_by_group = {
         model_group: determine_result_order(group_df)
