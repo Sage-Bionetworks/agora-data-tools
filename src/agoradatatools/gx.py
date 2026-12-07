@@ -44,9 +44,9 @@ class GreatExpectationsRunner:
         dataset_path: str,
         dataset_name: str,
         staging_path: str,
-        expectation_suite_name: Optional[str] = None,
         upload_folder: str = None,
         nested_columns: typing.List[str] = None,
+        expectation_suite_name: Optional[str] = None,
     ):
         """Initialize the class"""
         self.syn = syn

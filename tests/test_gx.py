@@ -107,11 +107,8 @@ class TestGreatExpectationsRunner:
     ):
         assert self.good_runner.check_if_expectation_suite_exists() is True
 
-    def test_get_results_path(self):
-        expected = (
-            self.good_runner.validations_path
-            + f"/test/path/to/{self.good_runner.expectation_suite_name}.html"
-        )
+    def test_get_results_path_uses_dataset_name_when_suite_matches(self):
+        expected = self.good_runner.validations_path + "/test/path/to/metabolomics.html"
         mocked_checkpoint_result = mock.create_autospec(CheckpointResult)
         mocked_validation_result_identifier = mock.create_autospec(
             ValidationResultIdentifier(
@@ -134,8 +131,7 @@ class TestGreatExpectationsRunner:
             patch_list_validation_result_identifiers.assert_called_once()
             patch_copy.assert_called_once_with(
                 self.good_runner.validations_path + "/test/path/to/file.html",
-                self.good_runner.validations_path
-                + f"/test/path/to/{self.good_runner.expectation_suite_name}.html",
+                self.good_runner.validations_path + "/test/path/to/metabolomics.html",
             )
             assert result == expected
 
@@ -150,8 +146,7 @@ class TestGreatExpectationsRunner:
             nested_columns=None,
         )
         expected = (
-            runner.validations_path
-            + f"/test/path/to/{runner.dataset_name}_{runner.expectation_suite_name}.html"
+            runner.validations_path + "/test/path/to/metabolomics_custom_suite.html"
         )
         mocked_checkpoint_result = mock.create_autospec(CheckpointResult)
         mocked_validation_result_identifier = mock.create_autospec(
@@ -173,7 +168,7 @@ class TestGreatExpectationsRunner:
             patch_copy.assert_called_once_with(
                 runner.validations_path + "/test/path/to/file.html",
                 runner.validations_path
-                + f"/test/path/to/{runner.dataset_name}_{runner.expectation_suite_name}.html",
+                + "/test/path/to/metabolomics_custom_suite.html",
             )
             assert result == expected
 
