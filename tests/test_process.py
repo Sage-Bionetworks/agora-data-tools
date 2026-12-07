@@ -770,6 +770,17 @@ class TestProcessDataset:
         }
     }
 
+    dataset_object_gx_suite = {
+        "neuropath_corr": {
+            "files": [{"name": "test_file_1", "id": "syn1111111", "format": "csv"}],
+            "final_format": "json",
+            "provenance": ["syn1111111"],
+            "destination": "syn1111113",
+            "gx_enabled": True,
+            "gx_suite": "shared_suite",
+        }
+    }
+
     dataset_object_gx_disabled = {
         "neuropath_corr": {
             "files": [{"name": "test_file_1", "id": "syn1111111", "format": "csv"}],
@@ -1125,6 +1136,44 @@ class TestProcessDataset:
             destination=self.dataset_object["neuropath_corr"]["destination"],
             syn=syn,
         )
+
+    def test_process_dataset_gx_suite_defaults_to_dataset_name(
+        self, syn: synapseclient.Synapse
+    ):
+        """When `gx_suite` is omitted, the expectation suite name should default to the
+        dataset's own name, preserving today's behavior for every existing dataset."""
+        with patch.object(process, "GreatExpectationsRunner") as mock_gx_runner_cls:
+            process.process_dataset(
+                dataset_obj=self.dataset_object_gx_enabled,
+                staging_path=STAGING_PATH,
+                gx_folder=GX_FOLDER,
+                syn=syn,
+                upload=True,
+            )
+        assert (
+            mock_gx_runner_cls.call_args.kwargs["expectation_suite_name"]
+            == "neuropath_corr"
+        )
+
+    def test_process_dataset_gx_suite_overrides_dataset_name(
+        self, syn: synapseclient.Synapse
+    ):
+        """An explicitly configured `gx_suite` should be passed through as the expectation
+        suite name, letting a dataset validate against a suite named differently from
+        itself."""
+        with patch.object(process, "GreatExpectationsRunner") as mock_gx_runner_cls:
+            process.process_dataset(
+                dataset_obj=self.dataset_object_gx_suite,
+                staging_path=STAGING_PATH,
+                gx_folder=GX_FOLDER,
+                syn=syn,
+                upload=True,
+            )
+        assert (
+            mock_gx_runner_cls.call_args.kwargs["expectation_suite_name"]
+            == "shared_suite"
+        )
+        assert mock_gx_runner_cls.call_args.kwargs["dataset_name"] == "neuropath_corr"
 
     def test_process_dataset_passes_gx_nested_columns_to_runner(
         self, syn: synapseclient.Synapse
