@@ -269,3 +269,10 @@ datasets:
       column_rename:
         resource_identifier: ensembl_gene_id
         diff: log2foldchange
+      gx_enabled: true
+      gx_nested_columns:
+        - name
+        - "4 months"
+        - "12 months"
+        - "18 months"
+        - "24 months"
