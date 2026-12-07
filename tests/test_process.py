@@ -1989,7 +1989,6 @@ class TestValidateCLI:
             self.mock_runner.failures = False
             self.mock_runner.failure_message = None
             self.mock_runner.warning_message = None
-            self.mock_runner.local_report_path = "staging/gx_reports/model_details.html"
             yield
 
     def test_suite_defaults_to_file_name(self) -> None:

@@ -798,7 +798,6 @@ def validate_file(
 
     if gx_runner.warning_message:
         logger.warning(gx_runner.warning_message)
-    logger.info(f"GX report written to {gx_runner.local_report_path}")
 
     if gx_runner.failures:
         if not config_path:
