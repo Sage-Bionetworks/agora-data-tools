@@ -11,9 +11,10 @@ Installation requirements:
 Install Python and agora-data-tools following the instructions in this repository's README. This script assumes it is
 being run from the same `pipenv` virtual environment as agora-data-tools.
 
-This script also requires the `mygene` Python package, which can be installed using `pip`:
+This script also requires the `mygene` Python package, which is part of the `preprocessing` extra. It is installed
+by `pipenv install --dev`, or with `pip`:
 ```
-pip install mygene
+pip install ".[preprocessing]"
 ```
 """
 
