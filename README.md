@@ -110,7 +110,7 @@ adt validate staging/nominated_drugs.json
 adt validate staging/model_details.json --config configs/model_ad_preprod.yaml
 
 # Use --suite when the file is named differently from its dataset
-adt validate staging/model_details_copy.json --suite model_details
+adt validate staging/model_details_copy.json --suite model_details --config configs/model_ad_preprod.yaml
 ```
 
 `adt validate` works on local files only and never uploads anything. It prints any failures and warnings, writes the HTML report to `<staging_path>/gx_reports/<suite>.html`, and raises `ADTDataValidationError` (exit code 1) if any expectation fails.
