@@ -40,7 +40,7 @@ class GreatExpectationsRunner:
 
     def __init__(
         self,
-        syn: Synapse,
+        syn: Optional[Synapse],
         dataset_path: str,
         dataset_name: str,
         staging_path: str,
