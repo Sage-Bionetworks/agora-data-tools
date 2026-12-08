@@ -129,6 +129,19 @@ def df_to_json(data_as_df: pd.DataFrame, staging_path: str, filename: str) -> st
 def df_to_csv(df: pd.DataFrame, staging_path: str, filename: str) -> str:
     """Converts a data frame into a csv file.
 
+    List-valued cells are joined into a comma-separated string instead of
+    being written as their Python list representation (e.g. ['A', 'B'] -> "A,B").
+
+    A nullable integer field that has round-tripped through JSON (which has no way to
+    represent "integer with nulls") arrives here as a float64 column, e.g. 2009.0/NaN
+    instead of 2009/<NA>. Any float64 column whose non-null values are all whole numbers
+    is cast to nullable "Int64" before writing, so such fields export as "2009" rather than
+    "2009.0". Columns with genuine fractional values (e.g. correlation scores) are left
+    untouched, since not every value in those columns is a whole number. A whole-number
+    float column is only cast if every one of its values also fits in a signed 64-bit
+    integer; if any single value is out of that range (e.g. 1e20), the entire column is
+    left as float64 rather than raising on the cast.
+
     Args:
         df (pd.DataFrame): DataFrame to be converted to a csv file
         staging_path (str): Path to staging directory
@@ -138,6 +151,29 @@ def df_to_csv(df: pd.DataFrame, staging_path: str, filename: str) -> str:
         str: Returns a string containing the name of the new CSV file
     """
 
+    df = df.copy()
+    for column in df.columns:
+        if pd.api.types.is_float_dtype(df[column]):
+            non_null = df[column].dropna()
+            if (
+                not non_null.empty
+                and (non_null % 1 == 0).all()
+                and (non_null >= -(2**63)).all()
+                and (non_null < 2**63).all()
+            ):
+                df[column] = df[column].astype("Int64")
+
+    # Only touch columns that actually contain list values, rather than mapping over the
+    # whole DataFrame: df.map() does not preserve nullable extension dtypes (e.g. "Int64"),
+    # silently coercing them back to float64 (and reintroducing a trailing ".0" on export)
+    # even for columns that never contained a list in the first place.
+    for column in df.columns:
+        if df[column].apply(lambda cell: isinstance(cell, list)).any():
+            df[column] = df[column].apply(
+                lambda cell: ",".join(map(str, cell))
+                if isinstance(cell, list)
+                else cell
+            )
     temp_csv = open(os.path.join(staging_path, filename), "w+")
     df.to_csv(path_or_buf=temp_csv, index=False)
     temp_csv.close()

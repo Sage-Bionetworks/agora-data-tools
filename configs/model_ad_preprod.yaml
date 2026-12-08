@@ -238,6 +238,9 @@ datasets:
             load2_harmonized_metadata: LOAD2
       column_rename:
         resource_identifier: ensembl_gene_id
+      gx_enabled: true
+      gx_nested_columns:
+        - data
 
   - protein_de_aggregate:
       files:
@@ -269,3 +272,10 @@ datasets:
       column_rename:
         resource_identifier: ensembl_gene_id
         diff: log2foldchange
+      gx_enabled: true
+      gx_nested_columns:
+        - name
+        - "4 months"
+        - "12 months"
+        - "18 months"
+        - "24 months"
