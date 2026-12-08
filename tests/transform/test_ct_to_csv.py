@@ -13,9 +13,7 @@ class TestFlattenLinkField:
         assert (
             ct_to_csv.flatten_link_field(
                 value=None,
-                ui_config_link_url=None,
-                ui_config_link_text=None,
-                ui_config_type="link_internal",
+                link_col={"type": "link_internal"},
                 expansion_prefix="https://example.org/",
             )
             is None
@@ -24,9 +22,10 @@ class TestFlattenLinkField:
     def test_ui_config_link_url_used_when_no_row_link_url(self):
         result = ct_to_csv.flatten_link_field(
             value=None,
-            ui_config_link_url="https://adknowledgeportal.synapse.org/...?Study=syn123/ui_config",
-            ui_config_link_text=None,
-            ui_config_type="link_external",
+            link_col={
+                "type": "link_external",
+                "link_url": "https://adknowledgeportal.synapse.org/...?Study=syn123/ui_config",
+            },
             expansion_prefix="https://example.org/",
         )
         assert (
@@ -36,9 +35,10 @@ class TestFlattenLinkField:
     def test_row_link_url_overrides_ui_config_link_url_when_both_present(self):
         result = ct_to_csv.flatten_link_field(
             value={"link_url": "https://adknowledgeportal.synapse.org/row"},
-            ui_config_link_url="https://adknowledgeportal.synapse.org/ui_config",
-            ui_config_link_text=None,
-            ui_config_type="link_external",
+            link_col={
+                "type": "link_external",
+                "link_url": "https://adknowledgeportal.synapse.org/ui_config",
+            },
             expansion_prefix="https://example.org/",
         )
         assert result == "https://adknowledgeportal.synapse.org/row"
@@ -46,9 +46,10 @@ class TestFlattenLinkField:
     def test_link_internal_expands_row_link_url_with_prefix(self):
         result = ct_to_csv.flatten_link_field(
             value={"link_url": "models/LOAD2/pathology/row"},
-            ui_config_link_url="models/LOAD2/pathology/ui_config",
-            ui_config_link_text=None,
-            ui_config_type="link_internal",
+            link_col={
+                "type": "link_internal",
+                "link_url": "models/LOAD2/pathology/ui_config",
+            },
             expansion_prefix="https://example.org/",
         )
         assert result == "https://example.org/models/LOAD2/pathology/row"
@@ -56,9 +57,10 @@ class TestFlattenLinkField:
     def test_link_internal_expands_ui_config_link_url_with_prefix(self):
         result = ct_to_csv.flatten_link_field(
             value=None,
-            ui_config_link_url="models/LOAD2/pathology/ui_config",
-            ui_config_link_text=None,
-            ui_config_type="link_internal",
+            link_col={
+                "type": "link_internal",
+                "link_url": "models/LOAD2/pathology/ui_config",
+            },
             expansion_prefix="https://example.org/",
         )
         assert result == "https://example.org/models/LOAD2/pathology/ui_config"
@@ -68,9 +70,7 @@ class TestFlattenLinkField:
             value={
                 "link_url": "https://adknowledgeportal.synapse.org/Explore/Studies_row"
             },
-            ui_config_link_url=None,
-            ui_config_link_text=None,
-            ui_config_type="link_external",
+            link_col={"type": "link_external"},
         )
         assert result == "https://adknowledgeportal.synapse.org/Explore/Studies_row"
 
@@ -79,9 +79,7 @@ class TestFlattenLinkField:
     ):
         result = ct_to_csv.flatten_link_field(
             value={"link_url": "models/LOAD2/row"},
-            ui_config_link_url=None,
-            ui_config_link_text=None,
-            ui_config_type="link_internal",
+            link_col={"type": "link_internal"},
             expansion_prefix="https://example.org/",
             force_link_text=True,
         )
@@ -90,9 +88,11 @@ class TestFlattenLinkField:
     def test_force_link_text_returns_row_link_text(self):
         result = ct_to_csv.flatten_link_field(
             value={"link_url": "models/LOAD2/row", "link_text": "LOAD2_row_text"},
-            ui_config_link_url="models/LOAD2/ui_config",
-            ui_config_link_text="LOAD2_ui_config_text",
-            ui_config_type="link_internal",
+            link_col={
+                "type": "link_internal",
+                "link_url": "models/LOAD2/ui_config",
+                "link_text": "LOAD2_ui_config_text",
+            },
             expansion_prefix="https://example.org/",
             force_link_text=True,
         )
@@ -101,9 +101,11 @@ class TestFlattenLinkField:
     def test_force_link_text_returns_ui_config_link_text_when_no_row_link_text(self):
         result = ct_to_csv.flatten_link_field(
             value={"link_url": "models/LOAD2/row"},
-            ui_config_link_url="models/LOAD2/ui_config",
-            ui_config_link_text="LOAD2_ui_config_text",
-            ui_config_type="link_external",
+            link_col={
+                "type": "link_external",
+                "link_url": "models/LOAD2/ui_config",
+                "link_text": "LOAD2_ui_config_text",
+            },
             expansion_prefix="https://example.org/",
             force_link_text=True,
         )
