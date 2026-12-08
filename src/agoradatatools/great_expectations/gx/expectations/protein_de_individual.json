@@ -252,7 +252,7 @@
             "kwargs": {
                 "column": "units",
                 "value_set": [
-                    "Log2 Counts per Million"
+                    "Log2 Relative Abundance"
                 ]
             },
             "meta": {}
