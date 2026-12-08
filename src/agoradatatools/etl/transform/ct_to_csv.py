@@ -211,6 +211,53 @@ def _get_exported_columns(
     return exported_columns
 
 
+def _check_link_params(
+    link_columns: dict[str, dict[str, Any]],
+    link_text_fields: set[str],
+    expansion_prefix: str,
+    ui_config_page: str,
+    ui_config_dropdown: str | None,
+) -> None:
+    """Checks that the link transform parameters fit the matched ui_config link columns.
+
+    Args:
+        link_columns: The exported link_internal/link_external columns, keyed by standardized
+            data_key.
+        link_text_fields: Standardized names of the link columns to export as link_text.
+        expansion_prefix: The base URL prepended to link_internal URLs.
+        ui_config_page: The matched ui_config.page value, used in error messages.
+        ui_config_dropdown: The matched dropdowns[0] value, used in error messages.
+
+    Raises:
+        ValueError: If a link_text_fields entry isn't a link column on the matched ui_config.
+        ValueError: If a link_internal column is exported as a URL (it isn't in
+            link_text_fields) but expansion_prefix is empty.
+    """
+    where = f"page={ui_config_page!r}, dropdown={ui_config_dropdown!r}"
+
+    unknown_link_text_fields = link_text_fields - link_columns.keys()
+    if unknown_link_text_fields:
+        raise ValueError(
+            f"link_text_field(s) {sorted(unknown_link_text_fields)} are not link_internal or "
+            f"link_external columns on the matched ui_config page ({where}). "
+            f"Available link columns: {sorted(link_columns)}."
+        )
+
+    # A link_internal column in link_text_fields exports its link_text, so its link_url is never
+    # expanded and it doesn't need expansion_prefix.
+    urls_to_expand = sorted(
+        key
+        for key, col in link_columns.items()
+        if col["type"] == "link_internal" and key not in link_text_fields
+    )
+    if urls_to_expand and not expansion_prefix:
+        raise ValueError(
+            f"ui_config {where} exports link_internal column(s) {urls_to_expand} as URLs, but no "
+            "expansion_prefix was configured. A link_internal column's relative link_url can't "
+            "be expanded into an absolute URL without one."
+        )
+
+
 def transform_ct_to_csv(
     datasets: Dict[str, pd.DataFrame],
     ui_config_page: str,
@@ -305,27 +352,13 @@ def transform_ct_to_csv(
         key: col for key, col in exported_columns.items() if col["type"] in _LINK_TYPES
     }
 
-    unknown_link_text_fields = link_text_fields - link_columns.keys()
-    if unknown_link_text_fields:
-        raise ValueError(
-            f"link_text_field(s) {sorted(unknown_link_text_fields)} are not link_internal or "
-            f"link_external columns on the matched ui_config page (page={ui_config_page!r}, "
-            f"dropdown={ui_config_dropdown!r}). Available link columns: {sorted(link_columns)}."
-        )
-
-    # A link_internal column listed in link_text_fields always resolves via force_link_text,
-    # which returns the merged link_text without ever expanding link_url -- so it never actually
-    # needs expansion_prefix, unlike a link_internal column exported by its (expanded) link_url.
-    has_link_internal_column = any(
-        col["type"] == "link_internal" and key not in link_text_fields
-        for key, col in link_columns.items()
+    _check_link_params(
+        link_columns,
+        link_text_fields,
+        expansion_prefix,
+        ui_config_page,
+        ui_config_dropdown,
     )
-    if has_link_internal_column and not expansion_prefix:
-        raise ValueError(
-            f"ui_config page={ui_config_page!r}, dropdown={ui_config_dropdown!r} has a "
-            "link_internal column, but no expansion_prefix was configured. A link_internal "
-            "column's relative link_url can't be expanded into an absolute URL without one."
-        )
 
     explode_types = {
         col["type"]

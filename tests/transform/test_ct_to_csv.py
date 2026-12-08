@@ -110,6 +110,69 @@ class TestFlattenLinkField:
         assert result == "LOAD2_ui_config_text"
 
 
+class TestCheckLinkParams:
+    LINK_COLUMNS = {
+        "name": {"data_key": "name", "type": "link_internal", "is_exported": True},
+        "biomarkers": {
+            "data_key": "biomarkers",
+            "type": "link_internal",
+            "is_exported": True,
+        },
+        "jax_link": {
+            "data_key": "jax_link",
+            "type": "link_external",
+            "is_exported": True,
+        },
+    }
+
+    def _check(self, link_columns, link_text_fields=(), expansion_prefix=""):
+        ct_to_csv._check_link_params(
+            link_columns=link_columns,
+            link_text_fields=set(link_text_fields),
+            expansion_prefix=expansion_prefix,
+            ui_config_page="Example",
+            ui_config_dropdown=None,
+        )
+
+    def test_valid_params_do_not_raise(self):
+        self._check(
+            self.LINK_COLUMNS,
+            link_text_fields=["name"],
+            expansion_prefix="https://example.org/",
+        )
+
+    def test_no_link_columns_and_no_params_do_not_raise(self):
+        self._check({})
+
+    def test_unknown_link_text_fields_raise_and_list_every_unknown_field(self):
+        with pytest.raises(ValueError, match="not link_internal or link_external") as e:
+            self._check(
+                self.LINK_COLUMNS,
+                link_text_fields=["name", "not_a_column", "also_not_a_column"],
+                expansion_prefix="https://example.org/",
+            )
+        assert "['also_not_a_column', 'not_a_column']" in str(e.value)
+        assert "Available link columns: ['biomarkers', 'jax_link', 'name']" in str(
+            e.value
+        )
+
+    def test_link_internal_url_without_expansion_prefix_raises_and_lists_columns(self):
+        with pytest.raises(ValueError, match="no expansion_prefix was configured") as e:
+            self._check(self.LINK_COLUMNS, link_text_fields=["name"])
+        # Only the link_internal column still exported as a URL is listed.
+        assert "['biomarkers']" in str(e.value)
+
+    def test_link_internal_columns_all_in_link_text_fields_do_not_need_prefix(self):
+        self._check(self.LINK_COLUMNS, link_text_fields=["name", "biomarkers"])
+
+    def test_link_external_column_does_not_need_prefix(self):
+        self._check({"jax_link": self.LINK_COLUMNS["jax_link"]})
+
+    def test_unknown_link_text_fields_are_reported_before_missing_prefix(self):
+        with pytest.raises(ValueError, match="not_a_column"):
+            self._check(self.LINK_COLUMNS, link_text_fields=["not_a_column"])
+
+
 class TestTransformCtToCsv:
     # --- Step 1: datasets dict validation ---
 
