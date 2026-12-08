@@ -106,14 +106,14 @@ To run a Great Expectations suite on a file you already have (e.g. while authori
 # Suite defaults to the file name
 adt validate staging/nominated_drugs.json
 
-# Suites with nested columns need --config, which supplies the dataset's gx_nested_columns
+# Suites with nested columns need --config, which supplies the dataset's gx_nested_columns, and optionally a gx_suite name that differs from the dataset name
 adt validate staging/model_details.json --config configs/model_ad_preprod.yaml
 
-# Use --suite when the file is named differently from its dataset
-adt validate staging/model_details_copy.json --suite model_details --config configs/model_ad_preprod.yaml
+# Use --suite when the suite is named differently from the file and/or the config's gx_suite
+adt validate staging/model_details.json --suite model_details_new --config configs/model_ad_preprod.yaml
 ```
 
-`adt validate` works on local files only and never uploads anything. It prints any failures and warnings, writes the HTML report to `<staging_path>/gx_reports/<suite>.html`, and raises `ADTDataValidationError` (exit code 1) if any expectation fails.
+`adt validate` works on local files only and never uploads anything. It prints any failures and warnings, writes the HTML report to `<staging_path>/gx_reports/<report_name>.html` (`<dataset>.html`, or `<dataset>_<suite>.html` when the suite differs), and raises `ADTDataValidationError` (exit code 1) if any expectation fails.
 
 ### Updating Your Local Python Version
 

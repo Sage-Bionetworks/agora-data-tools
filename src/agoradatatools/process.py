@@ -735,8 +735,9 @@ validate_file_arg = Argument(
 suite_opt = Option(
     None,
     "--suite",
-    help="Name of the GX expectation suite to validate against. (Optional, defaults to the file name without its "
-    "extension, which is the dataset name for files written by `adt process`.)",
+    help="Name of the GX expectation suite to validate against. (Optional, defaults to the dataset's `gx_suite` "
+    "when --config is given and sets one, otherwise to the file name without its extension, which is the dataset "
+    "name for files written by `adt process`.)",
     show_default=False,
 )
 validate_config_opt = Option(
@@ -744,7 +745,8 @@ validate_config_opt = Option(
     "--config",
     "-c",
     help="Path to the configuration file that produces this dataset. Used to look up the dataset's "
-    "`gx_nested_columns` and `staging_path`. Required for suites that validate nested columns. (Optional)",
+    "`gx_nested_columns`, `gx_suite` and `staging_path`. The file name without its extension must match the "
+    "dataset's name in the config. Required for suites that validate nested columns. (Optional)",
     show_default=False,
 )
 
@@ -761,33 +763,38 @@ def validate_file(
 
     Args:
         file_path (Path): Path to the processed data file to validate.
-        suite (str | None): Name of the GX expectation suite. Defaults to the file name without its extension.
-        config_path (str | None): Path to the configuration file, used to look up `gx_nested_columns`
-            and `staging_path`.
+        suite (str | None): Name of the GX expectation suite. Defaults to the dataset's `gx_suite` when
+            `config_path` is given and sets one, otherwise to the file name without its extension.
+        config_path (str | None): Path to the configuration file, used to look up `gx_nested_columns`,
+            `gx_suite` and `staging_path` for the dataset named like the file.
     """
-    suite_name = suite or file_path.stem
+    dataset_name = file_path.stem
+    suite_name = suite or dataset_name
     nested_columns = None
     staging_path = DEFAULT_STAGING_PATH
     if config_path:
         config = utils._get_config(config_path=config_path)
         try:
-            dataset_obj = _find_dataset(config=config, dataset_name=suite_name)
+            dataset_obj = _find_dataset(config=config, dataset_name=dataset_name)
         except ValueError as e:
             raise BadParameter(
-                f"{e} Check that --config is the config that produces this file, or pass --suite if the file "
-                "is named differently from its dataset.",
+                f"{e} Check that --config is the config that produces this file, or ensure the file's name "
+                "matches its dataset name.",
                 param_hint="--config",
             )
         nested_columns = _get_gx_nested_columns(dataset_obj)
+        if not suite:
+            suite_name = dataset_obj[dataset_name].get("gx_suite", dataset_name)
         staging_path = config.get("staging_path") or staging_path
 
     gx_runner = GreatExpectationsRunner(
         syn=None,
         dataset_path=str(file_path),
-        dataset_name=suite_name,
+        dataset_name=dataset_name,
         staging_path=staging_path,
         upload_folder=None,
         nested_columns=nested_columns,
+        expectation_suite_name=suite_name,
     )
     if not gx_runner.check_if_expectation_suite_exists():
         available = ", ".join(sorted(gx_runner.context.list_expectation_suite_names()))
