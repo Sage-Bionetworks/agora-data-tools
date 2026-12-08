@@ -510,26 +510,30 @@ def transform_ct_to_csv(
     Tool" CSV shape the CT interface generates at runtime, using ui_config to determine which
     columns to export, in what order, and how to treat link and dynamic (`heat_map`) columns.
 
-    The processing pipeline:
-    1. Validates that `datasets` contains exactly `"ui_config"` and one other entry (the
-       dataset's own JSON source).
-    2. Resolves every ui_config entry matching (`ui_config_page`, `ui_config_dropdown`) -- a page
-       with dynamic columns may be declared as several entries, one per cluster/tissue.
-    3. Determines every exported column across those entries, and splits out the link
-       (`link_internal`/`link_external`) columns.
-    4. Validates the config is internally consistent: every `link_text_fields` entry is a real
-       link column; any exported `link_internal` column without a `link_text_fields` entry has an
-       `expansion_prefix`; any exported column to explode has `explode_fields` configured.
-    5. Builds the output column order from the first matching entry's exported columns, inserting
-       the dynamic-column block (`explode_column_name` plus `explode_fields`) at the position of
-       the first dynamic column.
-    6. For each source record, classifies its keys into link columns (resolved via
-       `flatten_link_field()`), columns to explode (dict-valued dynamic columns), and fixed
-       values -- skipping any columns that are not configured for export.
-    7. Emits one row for a record with no columns to explode, or one row per populated dynamic
-       column (each carrying that column's `explode_fields` plus the record's fixed/link values).
-    8. Returns the assembled rows as a DataFrame, projected onto the ui_config-derived column
-       order.
+    The transform runs in five stages. Stages 1-4 use only ui_config and the transform
+    parameters; stage 5 is the only one that reads the source records.
+
+    1. Split the inputs (_split_datasets): check that datasets holds exactly "ui_config" and
+       one other entry, the dataset's own JSON source.
+    2. Find what ui_config exports (_matching_ui_config_entries, _get_exported_columns): every
+       ui_config entry matching ui_config_page and ui_config_dropdown (a page with heat_map
+       columns may have several entries, one per cluster/tissue), every exported column across
+       those entries, and which of them are links (link_internal/link_external).
+    3. Check the parameters against ui_config (_check_link_params, _check_explode_params), so a
+       config mistake fails before any record is processed:
+       - every link_text_fields entry is a link column
+       - expansion_prefix is set if a link_internal column is exported as a URL
+       - explode_fields is set if a heat_map column is exported
+       This stage also sets the default explode_column_name.
+    4. Work out the CSV columns (_output_columns): the exported columns of one matching entry,
+       in ui_config order, with all heat_map columns replaced by one block (explode_column_name
+       plus explode_fields) at the position of the first one.
+    5. Turn each source record into CSV rows:
+       - _split_record sorts the record into plain values and heat_map cells, skipping columns
+         that aren't exported
+       - flatten_link_field turns each link column into one string
+       - _explode_rows emits one row per heat_map cell, or one row if the record has none
+       The rows are returned as a DataFrame with the stage 4 columns.
 
     Args:
         datasets: Dictionary mapping dataset names to DataFrames. Must include:
