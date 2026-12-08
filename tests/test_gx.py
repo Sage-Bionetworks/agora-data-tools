@@ -273,7 +273,9 @@ class TestGreatExpectationsRunner:
         ) as patch_convert_nested_columns_to_json, patch.object(
             self.good_runner, "get_results_path", return_value="test_path"
         ) as patch_get_results_path, patch.object(
-            self.good_runner, "write_report_to_staging", return_value=None
+            self.good_runner,
+            "write_report_to_staging",
+            return_value="test_staging/gx_reports/metabolomics.html",
         ) as patch_write_report_to_staging, patch.object(
             self.good_runner, "upload_results_file_to_synapse", return_value=None
         ) as patch_upload_results_file_to_synapse, patch.object(
@@ -297,6 +299,33 @@ class TestGreatExpectationsRunner:
             patch_set_warnings_and_failures.assert_called_once_with(
                 patch_checkpoint_run.return_value
             )
+
+    def test_run_without_upload_folder_writes_report_locally_only(self):
+        """With no upload_folder, run() writes the report to staging and uploads nothing."""
+        # GIVEN a runner with no upload folder and no Synapse client
+        self.good_runner.upload_folder = None
+        self.good_runner.syn = None
+        with patch.object(
+            self.good_runner, "check_if_expectation_suite_exists", return_value=True
+        ), patch.object(pd, "read_json", return_value=pd.DataFrame()), patch.object(
+            self.good_runner, "get_results_path", return_value="test_path"
+        ), patch.object(
+            self.good_runner,
+            "write_report_to_staging",
+            return_value="test_staging/gx_reports/metabolomics.html",
+        ) as patch_write_report_to_staging, patch.object(
+            self.good_runner, "upload_results_file_to_synapse"
+        ) as patch_upload_results_file_to_synapse, patch.object(
+            Checkpoint, "run", return_value=self.passed_checkpoint_result
+        ), patch.object(
+            self.good_runner, "set_warnings_and_failures"
+        ):
+            # WHEN the runner is run
+            self.good_runner.run()
+
+        # THEN the report is only written locally
+        patch_write_report_to_staging.assert_called_once_with("test_path")
+        patch_upload_results_file_to_synapse.assert_not_called()
 
     def test_run_when_expectation_suite_exists_and_dataset_path_is_csv(
         self,
