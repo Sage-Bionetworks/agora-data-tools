@@ -267,6 +267,233 @@ def _check_link_params(
         )
 
 
+def _split_datasets(
+    datasets: dict[str, pd.DataFrame],
+    required_input: dict[str, list[str]],
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Splits the transform's inputs into ui_config and the source dataset.
+
+    Args:
+        datasets: Dictionary mapping dataset names to DataFrames. Must hold exactly "ui_config"
+            and one other entry, the dataset's own JSON source.
+        required_input: Required datasets and columns, checked with
+            check_required_datasets_and_columns.
+
+    Returns:
+        tuple[pd.DataFrame, pd.DataFrame]: The ui_config DataFrame and the source DataFrame.
+
+    Raises:
+        ValueError: If datasets doesn't hold exactly "ui_config" and one other entry.
+        ValueError: If a required dataset or column is missing.
+    """
+    if "ui_config" not in datasets or len(datasets) != 2:
+        raise ValueError(
+            'transform_ct_to_csv requires exactly two datasets: "ui_config" and the dataset\'s '
+            f"own JSON source. Found: {sorted(datasets.keys())}."
+        )
+    check_required_datasets_and_columns(datasets, required_input)
+
+    source_key = next(key for key in datasets if key != "ui_config")
+    return datasets["ui_config"], datasets[source_key]
+
+
+def _check_explode_params(
+    exported_columns: dict[str, dict[str, Any]],
+    explode_fields: list[str],
+    explode_column_name: str | None,
+    ui_config_page: str,
+    ui_config_dropdown: str | None,
+) -> str | None:
+    """Checks the explode parameters against ui_config, and returns the explode column name.
+
+    The check and the default name both depend on which explode types (e.g. heat_map) the
+    exported columns use, so they're done together.
+
+    Args:
+        exported_columns: Every exported column, keyed by standardized data_key.
+        explode_fields: The fields to take from each exploded cell's value dict.
+        explode_column_name: The configured name of the column holding each exploded cell's
+            label, or None to use the default.
+        ui_config_page: The matched ui_config.page value, used in error messages.
+        ui_config_dropdown: The matched dropdowns[0] value, used in error messages.
+
+    Returns:
+        str | None: explode_column_name if it was set; otherwise the explode type of the
+        exported columns (e.g. "heat_map"), or None if no exported column is exploded.
+
+    Raises:
+        ValueError: If an exported column is exploded but explode_fields is empty.
+    """
+    explode_types = {
+        col["type"]
+        for col in exported_columns.values()
+        if col["type"] in _EXPLODE_TYPES
+    }
+    if explode_types and not explode_fields:
+        raise ValueError(
+            f"ui_config page={ui_config_page!r}, dropdown={ui_config_dropdown!r} has a column "
+            f"to explode (type in {_EXPLODE_TYPES}), but no explode_fields were configured."
+        )
+    if explode_column_name is None and explode_types:
+        return next(iter(explode_types))
+    return explode_column_name
+
+
+def _output_columns(
+    ui_config_entries: list[dict[str, Any]],
+    exported_columns: dict[str, dict[str, Any]],
+    explode_column_name: str | None,
+    explode_fields: list[str],
+) -> list[str]:
+    """Works out the CSV columns from ui_config.
+
+    The columns follow the exported columns of one matching ui_config entry, in ui_config order.
+    Plain and link columns keep their standardized names. All exploded (e.g. heat_map) columns
+    are replaced by one block, explode_column_name followed by explode_fields, at the position
+    of the first exploded column. For example, with explode_fields ["correlation", "adj_p_val"]:
+
+        ["name", "IFG", "PHG", "sex"] -> ["name", "heatmap", "correlation", "adj_p_val", "sex"]
+
+    Args:
+        ui_config_entries: Matching ui_config page entries, as returned by
+            _matching_ui_config_entries.
+        exported_columns: Every exported column, keyed by standardized data_key, as returned
+            by _get_exported_columns.
+        explode_column_name: Name of the column holding each exploded cell's label.
+        explode_fields: The fields to take from each exploded cell's value dict.
+
+    Returns:
+        list[str]: The CSV column names, in order.
+    """
+    # Fixed-column ordering is stable across all matching ui_config entries (by design to ensure
+    # consistent UX). Any entry with an exported dynamic column is used to build column order
+    # rather than assuming ui_config_entries[0] has one -- this is a defensive generalization, not
+    # a response to an observed real ui_config shape: if the group's entries are dynamic, every
+    # entry is expected to declare at least one dynamic column, just not necessarily the same
+    # ones. But if that ever didn't hold, picking an entry with none would silently omit the
+    # dynamic block from the output even though its values are still computed per-record.
+    column_order_entry = next(
+        (
+            entry
+            for entry in ui_config_entries
+            if any(
+                col.get("is_exported") and col.get("type") in _EXPLODE_TYPES
+                for col in entry.get("columns", [])
+            )
+        ),
+        ui_config_entries[0],
+    )
+    column_order = [
+        col for col in column_order_entry.get("columns", []) if col.get("is_exported")
+    ]
+
+    output_columns: list[str] = []
+    exploded_columns_inserted = False
+    for col in column_order:
+        key = standardize_column_name(col["data_key"])
+        # Resolved via `exported_columns` (not `col["type"]` directly) so a conflicting
+        # declaration is classified consistently with how _split_record treats the same
+        # key -- `column_order_entry` may differ from whichever entry's declaration won.
+        if exported_columns[key]["type"] in _EXPLODE_TYPES:
+            if not exploded_columns_inserted:
+                output_columns.append(explode_column_name)
+                output_columns.extend(explode_fields)
+                exploded_columns_inserted = True
+        else:
+            output_columns.append(key)
+    return output_columns
+
+
+def _split_record(
+    record: dict[str, Any],
+    exported_columns: dict[str, dict[str, Any]],
+) -> tuple[dict[str, Any], list[tuple[str, dict[str, Any]]]]:
+    """Sorts one source record's values into plain values and exploded cells.
+
+    Keys that aren't exported are skipped, and link columns are skipped too, since the caller
+    flattens them with flatten_link_field. A plain column's value is copied as-is. An exploded
+    (e.g. heat_map) column's value is kept as a cell, if it's a dict; NaN/None means the
+    record has no measurement for that column, so it's skipped.
+
+    Args:
+        record: One source record, keyed by standardized column name.
+        exported_columns: Every exported column, keyed by standardized data_key, as returned
+            by _get_exported_columns.
+
+    Returns:
+        tuple: The record's plain values, keyed by standardized column name, and its exploded
+        cells as (original ui_config data_key, value dict) pairs.
+
+    Raises:
+        ValueError: If a plain column (neither a link nor an exploded type) holds a dict.
+    """
+    fixed_values: dict[str, Any] = {}
+    columns_to_explode: list[tuple[str, dict[str, Any]]] = []
+    for key, value in record.items():
+        col = exported_columns.get(key)
+        if col is None:
+            # Do not export a column if `is_exported: False`, or if not declared in ui_config at all
+            continue
+        elif col["type"] in _LINK_TYPES:
+            continue  # handled by flatten_link_field in the caller
+        elif col["type"] in _EXPLODE_TYPES:
+            # A record doesn't necessarily have every possible dynamic column populated
+            # (e.g. a model with no measurement for this particular brain region/age) --
+            # such records hold NaN/None rather than a dict, and contribute no row for
+            # this column at all, the same as if the key were absent entirely.
+            if isinstance(value, dict):
+                # Use the original, un-standardized data_key (e.g. "IFG", "4 months") for
+                # the exported heatmap value, matching the CT application's own CSV export --
+                # not `key`, which is the real (already-standardized) record key used only
+                # for the ui_config lookup above.
+                columns_to_explode.append((col["data_key"], value))
+        elif isinstance(value, dict):
+            # A link or _EXPLODE_TYPES column would have been handled above, so any other
+            # exported column should never hold a dict value.
+            raise ValueError(
+                f"Column {key!r} (ui_config type {col['type']!r}) has a dict value "
+                f"{value!r}, but only columns typed {_EXPLODE_TYPES} are expected to hold "
+                "dict values. Check whether this column's ui_config type is correct."
+            )
+        else:
+            fixed_values[key] = value
+    return fixed_values, columns_to_explode
+
+
+def _explode_rows(
+    fixed_values: dict[str, Any],
+    columns_to_explode: list[tuple[str, dict[str, Any]]],
+    explode_column_name: str | None,
+    explode_fields: list[str],
+) -> list[dict[str, Any]]:
+    """Builds the CSV rows for one source record.
+
+    Each exploded cell becomes its own row: a copy of fixed_values, plus the cell's label under
+    explode_column_name and each of explode_fields taken from the cell's value dict. A record
+    with no exploded cells becomes a single row of fixed_values.
+
+    Args:
+        fixed_values: The record's plain and link values, keyed by standardized column name.
+        columns_to_explode: The record's exploded cells, as (label, value dict) pairs.
+        explode_column_name: Name of the column holding each exploded cell's label.
+        explode_fields: The fields to take from each exploded cell's value dict.
+
+    Returns:
+        list[dict[str, Any]]: The record's CSV rows.
+    """
+    if not columns_to_explode:
+        return [fixed_values]
+
+    rows = []
+    for column_name, column_value in columns_to_explode:
+        row = dict(fixed_values)
+        row[explode_column_name] = column_name
+        for field in explode_fields:
+            row[field] = column_value.get(field)
+        rows.append(row)
+    return rows
+
+
 def transform_ct_to_csv(
     datasets: Dict[str, pd.DataFrame],
     ui_config_page: str,
@@ -341,26 +568,21 @@ def transform_ct_to_csv(
     explode_fields = list(explode_fields or [])
     link_text_fields = set(link_text_fields or [])
 
-    if "ui_config" not in datasets or len(datasets) != 2:
-        raise ValueError(
-            'transform_ct_to_csv requires exactly two datasets: "ui_config" and the dataset\'s '
-            f"own JSON source. Found: {sorted(datasets.keys())}."
-        )
-    check_required_datasets_and_columns(datasets, required_input)
+    # Stage 1: split the inputs into ui_config and the source dataset
+    ui_config_df, source_df = _split_datasets(datasets, required_input)
 
-    ui_config_df = datasets["ui_config"]
-    source_key = next(key for key in datasets if key != "ui_config")
-    source_df = datasets[source_key]
-
+    # Stage 2: find which columns ui_config exports, and which of them are links
     ui_config_entries = _matching_ui_config_entries(
         ui_config_df, ui_config_page, ui_config_dropdown
     )
-
     exported_columns = _get_exported_columns(ui_config_entries)
     link_columns = {
         key: col for key, col in exported_columns.items() if col["type"] in _LINK_TYPES
     }
 
+    # Stage 3: check the parameters against ui_config. This ensures that link_text_fields,
+    # expansion_prefix and explode_fields fit the columns ui_config exports, so a config mistake
+    # fails here, before any record is processed.
     _check_link_params(
         link_columns,
         link_text_fields,
@@ -368,89 +590,24 @@ def transform_ct_to_csv(
         ui_config_page,
         ui_config_dropdown,
     )
-
-    explode_types = {
-        col["type"]
-        for col in exported_columns.values()
-        if col["type"] in _EXPLODE_TYPES
-    }
-    if explode_types and not explode_fields:
-        raise ValueError(
-            f"ui_config page={ui_config_page!r}, dropdown={ui_config_dropdown!r} has a column "
-            f"to explode (type in {_EXPLODE_TYPES}), but no explode_fields were configured."
-        )
-    if explode_column_name is None and explode_types:
-        explode_column_name = next(iter(explode_types))
-
-    # Fixed-column ordering is stable across all matching ui_config entries (by design to ensure
-    # consistent UX). Any entry with an exported dynamic column is used to build column order
-    # rather than assuming ui_config_entries[0] has one -- this is a defensive generalization, not
-    # a response to an observed real ui_config shape: if the group's entries are dynamic, every
-    # entry is expected to declare at least one dynamic column, just not necessarily the same
-    # ones. But if that ever didn't hold, picking an entry with none would silently omit the
-    # dynamic block from the output even though its values are still computed per-record below.
-    column_order_entry = next(
-        (
-            entry
-            for entry in ui_config_entries
-            if any(
-                col.get("is_exported") and col.get("type") in _EXPLODE_TYPES
-                for col in entry.get("columns", [])
-            )
-        ),
-        ui_config_entries[0],
+    explode_column_name = _check_explode_params(
+        exported_columns,
+        explode_fields,
+        explode_column_name,
+        ui_config_page,
+        ui_config_dropdown,
     )
-    column_order = [
-        col for col in column_order_entry.get("columns", []) if col.get("is_exported")
-    ]
 
-    output_columns: List[str] = []
-    exploded_columns_inserted = False
-    for col in column_order:
-        key = standardize_column_name(col["data_key"])
-        # Resolved via `exported_columns` (not `col["type"]` directly) so a conflicting
-        # declaration is classified consistently with how the per-record loop below treats the
-        # same key -- `column_order_entry` may differ from whichever entry's declaration won.
-        if exported_columns[key]["type"] in _EXPLODE_TYPES:
-            if not exploded_columns_inserted:
-                output_columns.append(explode_column_name)
-                output_columns.extend(explode_fields)
-                exploded_columns_inserted = True
-        else:
-            output_columns.append(key)
+    # Stage 4: work out the CSV columns, in ui_config order, with heat map columns collapsed
+    # into one block
+    output_columns = _output_columns(
+        ui_config_entries, exported_columns, explode_column_name, explode_fields
+    )
 
-    output_rows: List[Dict[str, Any]] = []
+    # Stage 5: turn each source record into one or more CSV rows
+    output_rows: list[dict[str, Any]] = []
     for record in source_df.to_dict(orient="records"):
-        fixed_values: Dict[str, Any] = {}
-        columns_to_explode: List[tuple] = []
-        for key, value in record.items():
-            col = exported_columns.get(key)
-            if col is None:
-                # Do not export a column if `is_exported: False`, or if not declared in ui_config at all
-                continue
-            elif col["type"] in _LINK_TYPES:
-                continue  # handled by the dedicated link loop below
-            elif col["type"] in _EXPLODE_TYPES:
-                # A record doesn't necessarily have every possible dynamic column populated
-                # (e.g. a model with no measurement for this particular brain region/age) --
-                # such records hold NaN/None rather than a dict, and contribute no row for
-                # this column at all, the same as if the key were absent entirely.
-                if isinstance(value, dict):
-                    # Use the original, un-standardized data_key (e.g. "IFG", "4 months") for
-                    # the exported heatmap value, matching the CT application's own CSV export --
-                    # not `key`, which is the real (already-standardized) record key used only
-                    # for the ui_config lookup above.
-                    columns_to_explode.append((col["data_key"], value))
-            elif isinstance(value, dict):
-                # A link or _EXPLODE_TYPES column would have been handled above, so any other
-                # exported column should never hold a dict value.
-                raise ValueError(
-                    f"Column {key!r} (ui_config type {col['type']!r}) has a dict value "
-                    f"{value!r}, but only columns typed {_EXPLODE_TYPES} are expected to hold "
-                    "dict values. Check whether this column's ui_config type is correct."
-                )
-            else:
-                fixed_values[key] = value
+        fixed_values, columns_to_explode = _split_record(record, exported_columns)
 
         # Processed from `link_columns` rather than `record.items()`, ensuring that column-level constants
         # defined in ui_config resolve even when the row omits that key entirely.
@@ -462,14 +619,10 @@ def transform_ct_to_csv(
                 force_link_text=key in link_text_fields,
             )
 
-        if columns_to_explode:
-            for column_name, column_value in columns_to_explode:
-                row = dict(fixed_values)
-                row[explode_column_name] = column_name
-                for field in explode_fields:
-                    row[field] = column_value.get(field)
-                output_rows.append(row)
-        else:
-            output_rows.append(fixed_values)
+        output_rows.extend(
+            _explode_rows(
+                fixed_values, columns_to_explode, explode_column_name, explode_fields
+            )
+        )
 
     return pd.DataFrame(output_rows, columns=output_columns)
