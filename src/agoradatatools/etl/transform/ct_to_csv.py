@@ -306,9 +306,6 @@ def _check_explode_params(
 ) -> str | None:
     """Checks the explode parameters against ui_config, and returns the explode column name.
 
-    The check and the default name both depend on which explode types (e.g. heat_map) the
-    exported columns use, so they're done together.
-
     Args:
         exported_columns: Every exported column, keyed by standardized data_key.
         explode_fields: The fields to take from each exploded cell's value dict.
