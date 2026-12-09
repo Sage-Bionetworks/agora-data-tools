@@ -91,9 +91,35 @@ def test_read_json_into_df():
         assert isinstance(df, pd.DataFrame)
 
 
+def test_read_feather_into_df_accepts_gz_suffix():
+    with patch.object(
+        pd, "read_feather", return_value=pd.DataFrame()
+    ) as patch_pd_read_feather:
+        df = extract.read_feather_into_df(feather_path="sample.feather.gz")
+        patch_pd_read_feather.assert_called_once_with("sample.feather.gz")
+        assert isinstance(df, pd.DataFrame)
+
+
+def test_read_feather_into_df_rejects_gz_without_type():
+    with pytest.raises(ValueError, match="Please make sure *"):
+        extract.read_feather_into_df(feather_path="sample.gz")
+
+
 def test_read_yaml_into_df_if_not_yaml():
     with pytest.raises(ValueError, match="Please make sure *"):
         extract.read_yaml_into_df(yaml_path="./tests/test_assets/test_file.csv")
+
+
+def test_read_yaml_into_df_rejects_gz_without_type():
+    with pytest.raises(ValueError, match="Please make sure *"):
+        extract.read_yaml_into_df(yaml_path="sample.gz")
+
+
+def test_read_yaml_into_df_accepts_yml(tmp_path):
+    path = tmp_path / "sample.yml"
+    path.write_text("biomarkers:\n  - NfL\n")
+    df = extract.read_yaml_into_df(yaml_path=str(path))
+    assert list(df["items"]) == ["NfL"]
 
 
 def test_read_yaml_into_df():
@@ -249,3 +275,32 @@ def test_read_rejects_compressed_file_with_mismatched_file_type(file_format, suf
     reader = READERS[file_format]
     with pytest.raises(ValueError, match="Please make sure *"):
         reader(f"sample.{MISMATCHED_FORMAT[file_format]}{suffix}")
+
+
+@pytest.mark.parametrize(
+    "file_formats, path",
+    [
+        (("feather",), "sample.feather"),
+        (("feather",), "sample.feather.gz"),
+        (("yaml", "yml"), "sample.yaml"),
+        (("yaml", "yml"), "sample.yml"),
+        (("yaml", "yml"), "sample.yaml.gz"),
+        (("yaml", "yml"), "sample.yml.gz"),
+    ],
+)
+def test_assert_path_matches_format_accepts_optional_gz(file_formats, path):
+    extract._assert_path_matches_format(path, *file_formats)
+
+
+@pytest.mark.parametrize(
+    "file_formats, path",
+    [
+        (("feather",), "sample.gz"),
+        (("feather",), "sample.csv"),
+        (("yaml", "yml"), "sample.gz"),
+        (("yaml", "yml"), "sample.csv"),
+    ],
+)
+def test_assert_path_matches_format_rejects_mismatch(file_formats, path):
+    with pytest.raises(ValueError, match="Please make sure *"):
+        extract._assert_path_matches_format(path, *file_formats)

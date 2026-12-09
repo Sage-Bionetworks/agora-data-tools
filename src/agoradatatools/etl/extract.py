@@ -52,20 +52,25 @@ get_entity_as_df_async = to_async(get_entity_as_df)
 """Awaitable version of :func:`get_entity_as_df`, for use in notebooks."""
 
 
-# Compression suffixes that a csv, tsv or json file name may carry after its file type.
-# The readers do not decompress anything themselves: pandas picks the compression from
-# the end of the file name. A suffix added here must be one that pandas infers.
+# Compression suffixes that a file name may carry after its file type.
+# csv, tsv and json readers do not decompress themselves: pandas picks the
+# compression from the end of the file name. Feather and yaml use the same
+# suffix only to accept the path. A suffix added here must be one that pandas
+# infers.
 COMPRESSION_SUFFIXES = (".gz",)
 
 
-def _assert_path_matches_format(path: str, file_format: str) -> None:
-    """Raise if path does not end in the format, optionally followed by a suffix
-    in COMPRESSION_SUFFIXES.
+def _assert_path_matches_format(path: str, *file_formats: str) -> None:
+    """Raise if path does not end in one of the formats, optionally followed by
+    a suffix in COMPRESSION_SUFFIXES.
 
-    name.tsv and name.tsv.gz match format tsv. name.gz does not.
+    name.tsv and name.tsv.gz match format tsv. name.gz does not. name.yaml,
+    name.yml, and name.yaml.gz match formats yaml and yml.
     """
     accepted_endings = tuple(
-        f".{file_format}{suffix}" for suffix in ("", *COMPRESSION_SUFFIXES)
+        f".{file_format}{suffix}"
+        for file_format in file_formats
+        for suffix in ("", *COMPRESSION_SUFFIXES)
     )
     if path.endswith(accepted_endings):
         return
@@ -137,25 +142,24 @@ def read_table_into_df(table_id: str, syn: synapseclient.Synapse) -> pd.DataFram
 
 def read_feather_into_df(feather_path: str) -> pd.DataFrame:
     """
-    Reads provided feather file into dataframe using file path
+    Reads provided feather file into dataframe using file path.
+
+    The path must end in .feather, optionally followed by a suffix in
+    COMPRESSION_SUFFIXES (for example .feather.gz). The suffix is an
+    extension check only.
 
     Args:
         feather_path (str): path to input feather file
 
     Raises:
-        ValueError: If file source is not .feather, raise error indicating that the
-        configuration does not match the extension of the file provided
+        ValueError: If the path does not end that way, raise error indicating
+        that the configuration does not match the extension of the file provided
 
     Returns:
         pd.DataFrame: data frame created from feather file path
     """
 
-    if feather_path.split(".")[-1] != "feather":
-        raise ValueError(
-            "Please make sure the source parameter in the configuration for "
-            + f"{str(feather_path)} matches the file extension."
-        )
-
+    _assert_path_matches_format(feather_path, "feather")
     return pd.read_feather(feather_path)
 
 
@@ -201,8 +205,9 @@ def read_yaml_into_df(yaml_path: str) -> pd.DataFrame:
         yaml_path (str): path to input YAML file
 
     Raises:
-        ValueError: If file source is not .yaml or .yml, raise error indicating that the
-        configuration does not match the extension of the file provided
+        ValueError: If the path does not end in .yaml or .yml, optionally
+        followed by a suffix in COMPRESSION_SUFFIXES. The suffix is an
+        extension check only.
 
     Returns:
         pd.DataFrame: data frame created from YAML file path with 'key' and 'items' columns.
@@ -210,12 +215,7 @@ def read_yaml_into_df(yaml_path: str) -> pd.DataFrame:
                       key with the full value structure in the 'items' column.
     """
 
-    file_extension = yaml_path.split(".")[-1]
-    if file_extension not in ["yaml", "yml"]:
-        raise ValueError(
-            "Please make sure the source parameter in the configuration for "
-            + f"{str(yaml_path)} matches the file extension."
-        )
+    _assert_path_matches_format(yaml_path, "yaml", "yml")
 
     with open(yaml_path, "r") as f:
         data = yaml.safe_load(f)
