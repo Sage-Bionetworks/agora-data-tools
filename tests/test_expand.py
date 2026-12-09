@@ -152,6 +152,33 @@ class TestExpandConfig:
         }
         assert sample["gx_suite"] == "sample_data"
 
+    def test_copies_auto_delete_from_folders_entry(self):
+        config = _config(
+            [
+                _folder_dataset(
+                    "results",
+                    "synFOLDER",
+                    "tsv",
+                    r"^Astro_chr1\.tsv\.gz$",
+                    "transform_whatever",
+                    extra={"auto_delete_output": True},
+                )
+            ]
+        )
+        config["datasets"][0]["results"]["folders"][0]["auto_delete"] = True
+        expanded, skipped = expand_config(
+            config, list_files=lambda _: [("Astro_chr1.tsv.gz", "syn111", 2)]
+        )
+        assert skipped == []
+        body = _body(expanded, "results_Astro_chr1")
+        assert body["files"][-1] == {
+            "name": "results_file",
+            "format": "tsv",
+            "id": "syn111.2",
+            "auto_delete": True,
+        }
+        assert body["auto_delete_output"] is True
+
     def test_keeps_existing_gx_suite_and_merges_transform_params(self):
         config = _config(
             [

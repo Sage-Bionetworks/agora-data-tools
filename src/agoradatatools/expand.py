@@ -238,13 +238,14 @@ def _expand_dataset(
         body = copy.deepcopy(dataset_obj)
         del body["folders"]
         body_files = list(body.get("files") or [])
-        body_files.append(
-            {
-                "name": folder_name,
-                "format": folder_format,
-                "id": f"{syn_id}.{version}",
-            }
-        )
+        file_entry = {
+            "name": folder_name,
+            "format": folder_format,
+            "id": f"{syn_id}.{version}",
+        }
+        if "auto_delete" in folder:
+            file_entry["auto_delete"] = folder["auto_delete"]
+        body_files.append(file_entry)
         body["files"] = body_files
         if groups:
             body["custom_transformations"] = {
