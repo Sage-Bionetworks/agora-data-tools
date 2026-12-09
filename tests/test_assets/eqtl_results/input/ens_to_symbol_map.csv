@@ -1,3 +1,4 @@
 ensembl_gene_id,hgnc_symbol,chromosome_name,start_position,end_position
 ENSG00000000001,GENEA,1,10,20
 ENSG00000000002,GENEB,X,30,40
+ENSG00000000003,GENEC,2,50,60

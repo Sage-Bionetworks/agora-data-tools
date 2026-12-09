@@ -85,5 +85,34 @@
     "cell_class_short": "Astro",
     "cell_subclass": "Astrocyte",
     "cell_subclass_short": "Astro"
+  },
+  {
+    "variant": "rs7",
+    "variant_location": {
+      "chr": "1",
+      "start": 601,
+      "end": 601
+    },
+    "effect_direction": "Up",
+    "gene_symbol": "GENEC",
+    "ensembl_gene_id": "ENSG00000000003",
+    "gene_location": {
+      "chr": "2",
+      "start": 50,
+      "end": 60
+    },
+    "beta": "0.2",
+    "beta_numeric": 0.2,
+    "assoc_p_val": "0.4",
+    "assoc_p_val_numeric": -0.3979400086720376,
+    "maf": "0.15",
+    "maf_numeric": 0.15,
+    "minor_allele": "G",
+    "reference_allele": "A",
+    "cell_type_id": "astro",
+    "cell_class": "Astrocyte",
+    "cell_class_short": "Astro",
+    "cell_subclass": "Astrocyte",
+    "cell_subclass_short": "Astro"
   }
 ]

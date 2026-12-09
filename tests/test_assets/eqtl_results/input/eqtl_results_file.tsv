@@ -4,3 +4,4 @@ chr	start	end	variant_id	non_assessed_allele	assessed_allele	target_gene	beta	p_
 1	300	301	rs3	G	A	GENEA	0	0.5
 1	400	401	rs4;rs5	A	C	GENEA	0.1	0.2
 1	500	501	rs6	T	A	GENEA	-0.2	0.3
+1	600	601	rs7	A	G	ENSG00000000003	0.2	0.4

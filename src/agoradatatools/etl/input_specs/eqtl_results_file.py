@@ -39,10 +39,10 @@ def _span_is_one_base(df: pd.DataFrame) -> None:
 
 
 def _p_value_in_unit_interval(df: pd.DataFrame) -> None:
-    """Reject p_value that is not greater than 0 and at most 1."""
+    """Reject p_value that is below 0 or above 1. Zero is kept."""
     p_value = pd.to_numeric(df["p_value"], errors="coerce")
-    if (~((p_value > 0) & (p_value <= 1))).any():
-        raise ValueError("p_value must be greater than 0 and at most 1")
+    if (~((p_value >= 0) & (p_value <= 1))).any():
+        raise ValueError("p_value must be at least 0 and at most 1")
 
 
 CHECKS = [

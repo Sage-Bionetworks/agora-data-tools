@@ -4,6 +4,7 @@ import json
 import logging
 import os
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -55,6 +56,9 @@ class TestTransformEqtlResults:
         assert "Dropped 1 variant(s) (1 row(s)) with no MAF" in caplog.text
         assert "rs4;rs5" not in set(output_df["variant"])
         assert "rs6" not in set(output_df["variant"])
+        ensembl_only = output_df.loc[output_df["variant"] == "rs7"].iloc[0]
+        assert ensembl_only["gene_symbol"] == "GENEC"
+        assert ensembl_only["ensembl_gene_id"] == "ENSG00000000003"
 
     def test_unknown_cell_type_id_fails(self) -> None:
         """A cell_type_id that is not in the label map is rejected."""
@@ -66,7 +70,7 @@ class TestTransformEqtlResults:
             transform_eqtl_results(datasets, cell_type_id="not_a_cell")
 
     def test_gene_missing_from_map_fails(self) -> None:
-        """A target_gene that is not in the gene map is rejected."""
+        """A target_gene that matches neither hgnc_symbol nor ensembl_gene_id is rejected."""
         datasets = self._load_datasets(
             results_file="eqtl_results_file_missing_gene.tsv"
         )
@@ -75,3 +79,16 @@ class TestTransformEqtlResults:
             match="genes that are not present in ens_to_symbol_map",
         ):
             transform_eqtl_results(datasets, cell_type_id="astro")
+
+    def test_zero_p_value_sorts_before_smallest_positive(self) -> None:
+        """A p_value of 0 stays 0.0 on display and sorts before every positive p."""
+        datasets = self._load_datasets()
+        datasets["eqtl_results_file"] = datasets["eqtl_results_file"].copy()
+        datasets["eqtl_results_file"].loc[0, "p_value"] = 0
+        output_df = transform_eqtl_results(datasets, cell_type_id="astro")
+        zero_row = output_df.loc[output_df["assoc_p_val"] == "0.0"].iloc[0]
+        positive = output_df.loc[
+            output_df["assoc_p_val"] != "0.0", "assoc_p_val_numeric"
+        ]
+        assert np.isfinite(zero_row["assoc_p_val_numeric"])
+        assert zero_row["assoc_p_val_numeric"] < positive.min()

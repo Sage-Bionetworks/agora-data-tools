@@ -61,11 +61,15 @@ def transform_eqtl_results(
     """Build one output row per variant-gene association.
 
     Drops compound rsIDs (values that contain a semicolon) and variants with no
-    MAF. gene_location comes from the gene map; variant_location uses the
-    results row with start and end both set to the results end. Alleles come
-    from the results file: minor_allele is assessed_allele and reference_allele
-    is non_assessed_allele. assoc_p_val_numeric is log10 of p_value.
-    Display fields beta, assoc_p_val and maf are str() of the parsed floats.
+    MAF. target_gene is matched to hgnc_symbol, then to ensembl_gene_id.
+    gene_symbol is the map's hgnc_symbol. gene_location comes from the gene
+    map; variant_location uses the results row with start and end both set to
+    the results end. Alleles come from the results file: minor_allele is
+    assessed_allele and reference_allele is non_assessed_allele.
+    assoc_p_val_numeric is log10 of p_value. A p_value of 0 uses log10 of the
+    smallest positive float so the sort value is finite and smaller than
+    log10 of every positive p_value. Display fields beta, assoc_p_val and maf
+    are str() of the parsed floats.
     """
     labels = datasets["eqtl_cell_label_map"]
     validate_references_exist(
@@ -102,24 +106,35 @@ def transform_eqtl_results(
             "end_position",
         ]
     ]
+    on_symbol = results["target_gene"].isin(set(genes["hgnc_symbol"]))
+    remaining = results.loc[~on_symbol]
     validate_references_exist(
-        results["target_gene"],
-        genes["hgnc_symbol"],
+        remaining["target_gene"],
+        genes["ensembl_gene_id"],
         source_name="eqtl_results_file",
         target_name="ens_to_symbol_map",
         item_name="genes",
     )
-    results = results.merge(
+    by_symbol = results.loc[on_symbol].merge(
         genes,
         left_on="target_gene",
         right_on="hgnc_symbol",
         how="inner",
         validate="m:1",
     )
+    by_ensembl = remaining.merge(
+        genes,
+        left_on="target_gene",
+        right_on="ensembl_gene_id",
+        how="inner",
+        validate="m:1",
+    )
+    results = pd.concat([by_symbol, by_ensembl], ignore_index=True)
 
     beta = results["beta"].astype(float)
     p_value = results["p_value"].astype(float)
     maf_value = results["maf"].astype(float)
+    p_for_log = p_value.mask(p_value == 0, np.nextafter(0.0, 1.0))
 
     results["variant"] = results["variant_id"]
     # Start and end are both the results end, matching chromosome_features.
@@ -135,7 +150,7 @@ def transform_eqtl_results(
     )
     results["beta_numeric"] = beta
     results["beta"] = beta.map(lambda value: str(float(value)))
-    results["assoc_p_val_numeric"] = np.log10(p_value)
+    results["assoc_p_val_numeric"] = np.log10(p_for_log)
     results["assoc_p_val"] = p_value.map(lambda value: str(float(value)))
     results["maf_numeric"] = maf_value
     results["maf"] = maf_value.map(lambda value: str(float(value)))

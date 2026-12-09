@@ -45,6 +45,13 @@ def test_p_value_of_one_passes() -> None:
     validate_inputs({"eqtl_results_file": df})
 
 
+def test_p_value_of_zero_passes() -> None:
+    """A p_value of 0 is accepted."""
+    df = valid_frame()
+    df["p_value"] = [0]
+    validate_inputs({"eqtl_results_file": df})
+
+
 @pytest.mark.parametrize("column", COLUMNS)
 @pytest.mark.parametrize("blank", ["", None, np.nan])
 def test_blank_value_fails_not_empty(column: str, blank: str | float | None) -> None:
@@ -92,14 +99,14 @@ def test_span_not_one_fails() -> None:
         validate_inputs({"eqtl_results_file": df})
 
 
-@pytest.mark.parametrize("p_value", [0, 1.1, -0.01])
+@pytest.mark.parametrize("p_value", [1.1, -0.01])
 def test_p_value_outside_unit_interval_fails(p_value: float) -> None:
-    """A p_value of 0, greater than 1, or negative is rejected."""
+    """A p_value greater than 1 or negative is rejected."""
     df = valid_frame()
     df["p_value"] = [p_value]
     with pytest.raises(
         ADTDataValidationError,
-        match="p_value must be greater than 0 and at most 1",
+        match="p_value must be at least 0 and at most 1",
     ):
         validate_inputs({"eqtl_results_file": df})
 
