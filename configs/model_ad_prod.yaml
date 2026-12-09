@@ -236,6 +236,9 @@ datasets:
             jax_load2_proteomics_24mo_ne: LOAD2
           metadata_map:
             load2_harmonized_metadata: LOAD2
+      gx_enabled: true
+      gx_nested_columns:
+        - data
 
   - protein_de_aggregate:
       files:
@@ -266,3 +269,10 @@ datasets:
             jax_load2_m_24mo: { model: LOAD2, sex: Male, age: "24 months", tissue: Hemibrain }
       column_rename:
         diff: log2foldchange
+      gx_enabled: true
+      gx_nested_columns:
+        - name
+        - "4 months"
+        - "12 months"
+        - "18 months"
+        - "24 months"

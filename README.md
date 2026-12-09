@@ -5,6 +5,7 @@
   - [Seqera Platform](#seqera-platform)
   - [Configuring Synapse Credentials](#configuring-synapse-credentials)
   - [Locally](#locally)
+    - [Validating an Existing File](#validating-an-existing-file)
     - [Updating Your Local Python Version](#updating-your-local-python-version)
     - [Troubleshooting](#troubleshooting)
   - [Docker](#docker)
@@ -96,6 +97,23 @@ Note: the `pipenv install` command should create a virtual environment, and `pip
     ```bash
     adt process configs/agora_preprod.yaml
     ```
+
+### Validating an Existing File
+
+To run a Great Expectations suite on a file you already have (e.g. while authoring a suite), without reprocessing:
+
+```bash
+# Suite defaults to the file name
+adt validate staging/nominated_drugs.json
+
+# Suites with nested columns need --config, which supplies the dataset's gx_nested_columns
+adt validate staging/model_details.json --config configs/model_ad_preprod.yaml
+
+# Use --suite when the file is named differently from its dataset
+adt validate staging/model_details_copy.json --suite model_details --config configs/model_ad_preprod.yaml
+```
+
+`adt validate` works on local files only and never uploads anything. It prints any failures and warnings, writes the HTML report to `<staging_path>/gx_reports/<suite>.html`, and raises `ADTDataValidationError` (exit code 1) if any expectation fails.
 
 ### Updating Your Local Python Version
 
@@ -346,8 +364,8 @@ Top-level parameters:
 Dataset parameters:
 - `datasets/<dataset>`: Each generated json file is named `<dataset>.<final_format>`
 - `datasets/<dataset>/files`: A list of source files for the dataset. Reference the entries of the top-level `files` list with the YAML merge key (`- <<: *genes_biodomains`), or spell out `name`, `id` and `format` inline.
-- `datasets/<dataset>/final_format`: The format of the generated output file.
-- `datasets/<dataset>/gx_enabled`: Whether or not GX validation should be run on the dataset. `true` will run GX validation, `false` or the absence of this key will skip GX validation.
+- `datasets/<dataset>/final_format`: The format of the generated output file. Supported formats: `json`, `csv` but note that `csv` is supported only for transforms that generate a Dataframe, not a List or Dict
+- `datasets/<dataset>/gx_enabled`: Whether or not GX validation should be run on the dataset. `true` will run GX validation, `false` or the absence of this key will skip GX validation. To skip GX for every dataset in a single run without editing the config, pass `--no-gx` to `adt process` (it cannot be combined with `--upload`).
 - `datasets/<dataset>/gx_nested_columns`: A list of nested columns that should be validated using GX nested validation. Failure to include this key and a valid list of columns will result in an error because the nested fields will not be converted to a JSON-parseable string prior to validation. This key is not needed if `gx_enabled` is not set to `true` or if the dataset does not have nested fields.
 - `datasets/<dataset>/provenance`: The Synapse id of each entity that the dataset is derived from, used to populate the generated file's Synapse provenance. (The Synapse API calls this "Activity")
 - `datasets/<dataset>/destination`: Required. The Synapse ID of the folder the dataset is written to. Use `*dest` to use the top-level default, or specify a different synID to override it for this dataset.
