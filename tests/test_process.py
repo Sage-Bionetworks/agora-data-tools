@@ -19,7 +19,6 @@ from agoradatatools.constants import Platform
 from agoradatatools.gx import GreatExpectationsRunner
 import synapseclient
 
-
 STAGING_PATH = "./staging"
 GX_FOLDER = "test_folder"
 
@@ -314,31 +313,41 @@ class TestGetProvenanceIds:
 
 class TestProcessProvenance:
     def setup_method(self):
-        self.patch_get_entity_as_df = patch.object(
+        # patch.object(...).start() returns the mock, not the patcher -- keep each patcher too,
+        # since only the patcher's own .stop() actually undoes the patch (calling .stop() on the
+        # mock is a silent no-op, as MagicMock accepts any attribute access).
+        self._get_entity_as_df_patcher = patch.object(
             extract, "get_entity_as_df", return_value=pd.DataFrame
-        ).start()
-        self.patch_standardize_column_names = patch.object(
+        )
+        self.patch_get_entity_as_df = self._get_entity_as_df_patcher.start()
+        self._standardize_column_names_patcher = patch.object(
             utils, "standardize_column_names", return_value=pd.DataFrame
-        ).start()
-        self.patch_standardize_values = patch.object(
+        )
+        self.patch_standardize_column_names = (
+            self._standardize_column_names_patcher.start()
+        )
+        self._standardize_values_patcher = patch.object(
             utils, "standardize_values", return_value=pd.DataFrame
-        ).start()
-        self.patch_df_to_json = patch.object(
+        )
+        self.patch_standardize_values = self._standardize_values_patcher.start()
+        self._df_to_json_patcher = patch.object(
             load, "df_to_json", return_value="path/to/json"
-        ).start()
-        self.patch_dict_to_json = patch.object(
+        )
+        self.patch_df_to_json = self._df_to_json_patcher.start()
+        self._dict_to_json_patcher = patch.object(
             load, "dict_to_json", return_value="path/to/json"
-        ).start()
-        self.patch_load = patch.object(load, "load", return_value=("syn123", 1)).start()
+        )
+        self.patch_dict_to_json = self._dict_to_json_patcher.start()
+        self._load_patcher = patch.object(load, "load", return_value=("syn123", 1))
+        self.patch_load = self._load_patcher.start()
 
     def teardown_method(self):
-        self.patch_get_entity_as_df.stop()
-        self.patch_standardize_column_names.stop()
-        self.patch_standardize_values.stop()
-        self.patch_df_to_json.stop()
-        self.patch_dict_to_json.stop()
-        self.patch_load.stop()
-        mock.patch.stopall()
+        self._get_entity_as_df_patcher.stop()
+        self._standardize_column_names_patcher.stop()
+        self._standardize_values_patcher.stop()
+        self._df_to_json_patcher.stop()
+        self._dict_to_json_patcher.stop()
+        self._load_patcher.stop()
 
     def test_upload_data_without_provenance(
         self, syn: synapseclient.Synapse, dataset_object_no_provenance: dict[str, Any]
@@ -684,15 +693,22 @@ class TestUploadManifestAndDataversion:
 
     @pytest.fixture(scope="function", autouse=True)
     def setup_method(self):
-        self.patch_upload_dataversion_metadata = patch.object(
+        # patch.object(...).start() returns the mock, not the patcher -- keep each patcher too,
+        # since only the patcher's own .stop() actually undoes the patch (calling .stop() on the
+        # mock is a silent no-op, as MagicMock accepts any attribute access).
+        self._upload_dataversion_metadata_patcher = patch.object(
             process, "upload_dataversion_metadata", return_value=None
-        ).start()
-        self.patch_load = patch.object(
+        )
+        self.patch_upload_dataversion_metadata = (
+            self._upload_dataversion_metadata_patcher.start()
+        )
+        self._load_patcher = patch.object(
             load, "load", return_value=(self.file_id, self.file_version)
-        ).start()
+        )
+        self.patch_load = self._load_patcher.start()
         yield
-        self.patch_upload_dataversion_metadata.stop()
-        self.patch_load.stop()
+        self._upload_dataversion_metadata_patcher.stop()
+        self._load_patcher.stop()
 
     def test_upload_manifest_and_dataversion(self, syn: synapseclient.Synapse) -> None:
         """Test that upload_manifest_and_dataversion calls load.load and upload_dataversion_metadata with correct arguments."""
@@ -791,57 +807,104 @@ class TestProcessDataset:
         }
     }
 
+    dataset_object_csv = {
+        "neuropath_corr": {
+            "files": [{"name": "test_file_1", "id": "syn1111111", "format": "csv"}],
+            "final_format": "csv",
+            "provenance": ["syn1111111"],
+            "destination": "syn1111113",
+        }
+    }
+
+    dataset_object_csv_with_custom_transform = {
+        "neuropath_corr": {
+            "files": [{"name": "test_file_1", "id": "syn1111111", "format": "csv"}],
+            "final_format": "csv",
+            "provenance": ["syn1111111"],
+            "destination": "syn1111113",
+            "custom_transformations": "test_transformation",
+        }
+    }
+
+    dataset_object_tsv = {
+        "neuropath_corr": {
+            "files": [{"name": "test_file_1", "id": "syn1111111", "format": "csv"}],
+            "final_format": "tsv",
+            "provenance": ["syn1111111"],
+            "destination": "syn1111113",
+        }
+    }
+
     def setup_method(self):
-        self.patch_get_entity_as_df = patch.object(
+        # patch.object(...).start() returns the mock, not the patcher -- keep each patcher too,
+        # since only the patcher's own .stop() actually undoes the patch (calling .stop() on the
+        # mock is a silent no-op, as MagicMock accepts any attribute access).
+        self._get_entity_as_df_patcher = patch.object(
             extract, "get_entity_as_df", return_value=pd.DataFrame
-        ).start()
-        self.patch_standardize_column_names = patch.object(
+        )
+        self.patch_get_entity_as_df = self._get_entity_as_df_patcher.start()
+        self._standardize_column_names_patcher = patch.object(
             utils, "standardize_column_names", return_value=pd.DataFrame
-        ).start()
-        self.patch_standardize_values = patch.object(
+        )
+        self.patch_standardize_column_names = (
+            self._standardize_column_names_patcher.start()
+        )
+        self._standardize_values_patcher = patch.object(
             utils, "standardize_values", return_value=pd.DataFrame
-        ).start()
-        self.patch_rename_columns = patch.object(
+        )
+        self.patch_standardize_values = self._standardize_values_patcher.start()
+        self._rename_columns_patcher = patch.object(
             utils, "rename_columns", return_value=pd.DataFrame
-        ).start()
-        self.patch_df_to_json = patch.object(
+        )
+        self.patch_rename_columns = self._rename_columns_patcher.start()
+        self._df_to_json_patcher = patch.object(
             load, "df_to_json", return_value="path/to/json"
-        ).start()
-        self.patch_load = patch.object(load, "load", return_value=("syn123", 1)).start()
-        self.patch_custom_transform = patch.object(
+        )
+        self.patch_df_to_json = self._df_to_json_patcher.start()
+        self._df_to_csv_patcher = patch.object(
+            load, "df_to_csv", return_value="path/to/csv"
+        )
+        self.patch_df_to_csv = self._df_to_csv_patcher.start()
+        self._load_patcher = patch.object(load, "load", return_value=("syn123", 1))
+        self.patch_load = self._load_patcher.start()
+        self._custom_transform_patcher = patch.object(
             process, "apply_custom_transformations", return_value=pd.DataFrame()
-        ).start()
-        self.patch_dict_to_json = patch.object(
+        )
+        self.patch_custom_transform = self._custom_transform_patcher.start()
+        self._dict_to_json_patcher = patch.object(
             load, "dict_to_json", return_value="path/to/json"
-        ).start()
-        self.patch_list_to_json = patch.object(
+        )
+        self.patch_dict_to_json = self._dict_to_json_patcher.start()
+        self._list_to_json_patcher = patch.object(
             load, "list_to_json", return_value="path/to/json"
-        ).start()
-        self.patch_gx_runner_run = patch.object(
+        )
+        self.patch_list_to_json = self._list_to_json_patcher.start()
+        self._gx_runner_run_patcher = patch.object(
             GreatExpectationsRunner,
             "run",
-        ).start()
-        self.patch_set_attributes = patch.object(
-            DatasetReport, "set_attributes"
-        ).start()
-        self.patch_format_link = patch.object(
+        )
+        self.patch_gx_runner_run = self._gx_runner_run_patcher.start()
+        self._set_attributes_patcher = patch.object(DatasetReport, "set_attributes")
+        self.patch_set_attributes = self._set_attributes_patcher.start()
+        self._format_link_patcher = patch.object(
             DatasetReport, "format_link", return_value="test_link"
-        ).start()
+        )
+        self.patch_format_link = self._format_link_patcher.start()
 
     def teardown_method(self):
-        self.patch_get_entity_as_df.stop()
-        self.patch_standardize_column_names.stop()
-        self.patch_standardize_values.stop()
-        self.patch_rename_columns.stop()
-        self.patch_df_to_json.stop()
-        self.patch_load.stop()
-        self.patch_custom_transform.stop()
-        self.patch_dict_to_json.stop()
-        self.patch_list_to_json.stop()
-        self.patch_gx_runner_run.stop()
-        self.patch_set_attributes.stop()
-        self.patch_format_link.stop()
-        mock.patch.stopall()
+        self._get_entity_as_df_patcher.stop()
+        self._standardize_column_names_patcher.stop()
+        self._standardize_values_patcher.stop()
+        self._rename_columns_patcher.stop()
+        self._df_to_json_patcher.stop()
+        self._df_to_csv_patcher.stop()
+        self._load_patcher.stop()
+        self._custom_transform_patcher.stop()
+        self._dict_to_json_patcher.stop()
+        self._list_to_json_patcher.stop()
+        self._gx_runner_run_patcher.stop()
+        self._set_attributes_patcher.stop()
+        self._format_link_patcher.stop()
 
     def test_process_dataset_upload_false_gx_not_specified(
         self, syn: synapseclient.Synapse
@@ -871,6 +934,7 @@ class TestProcessDataset:
         )
         self.patch_dict_to_json.assert_not_called()
         self.patch_list_to_json.assert_not_called()
+        self.patch_df_to_csv.assert_not_called()
         self.patch_gx_runner_run.assert_not_called()
         self.patch_set_attributes.assert_not_called()
         self.patch_format_link.assert_not_called()
@@ -910,6 +974,7 @@ class TestProcessDataset:
 
         self.patch_dict_to_json.assert_not_called()
         self.patch_list_to_json.assert_not_called()
+        self.patch_df_to_csv.assert_not_called()
         self.patch_gx_runner_run.assert_not_called()
         self.patch_set_attributes.assert_not_called()
         self.patch_format_link.assert_not_called()
@@ -955,6 +1020,7 @@ class TestProcessDataset:
         pd.testing.assert_frame_equal(kwargs["data_as_df"], pd.DataFrame())
         self.patch_dict_to_json.assert_not_called()
         self.patch_list_to_json.assert_not_called()
+        self.patch_df_to_csv.assert_not_called()
         self.patch_gx_runner_run.assert_not_called()
         self.patch_set_attributes.assert_not_called()
         self.patch_format_link.assert_not_called()
@@ -996,6 +1062,7 @@ class TestProcessDataset:
 
         self.patch_dict_to_json.assert_not_called()
         self.patch_list_to_json.assert_not_called()
+        self.patch_df_to_csv.assert_not_called()
         self.patch_gx_runner_run.assert_not_called()
         self.patch_set_attributes.assert_not_called()
         self.patch_format_link.assert_not_called()
@@ -1025,6 +1092,7 @@ class TestProcessDataset:
         self.patch_custom_transform.assert_not_called()
         self.patch_df_to_json.assert_not_called()
         self.patch_list_to_json.assert_not_called()
+        self.patch_df_to_csv.assert_not_called()
         self.patch_dict_to_json.assert_called_once_with(
             data_as_dict={}, staging_path=STAGING_PATH, filename="neuropath_corr.json"
         )
@@ -1057,6 +1125,7 @@ class TestProcessDataset:
         self.patch_custom_transform.assert_not_called()
         self.patch_df_to_json.assert_not_called()
         self.patch_dict_to_json.assert_not_called()
+        self.patch_df_to_csv.assert_not_called()
         self.patch_list_to_json.assert_called_once_with(
             data_as_list=[], staging_path=STAGING_PATH, filename="neuropath_corr.json"
         )
@@ -1091,6 +1160,7 @@ class TestProcessDataset:
         )
         self.patch_dict_to_json.assert_not_called()
         self.patch_list_to_json.assert_not_called()
+        self.patch_df_to_csv.assert_not_called()
         self.patch_gx_runner_run.assert_not_called()
         self.patch_set_attributes.assert_not_called()
         self.patch_format_link.assert_not_called()
@@ -1127,6 +1197,7 @@ class TestProcessDataset:
         )
         self.patch_dict_to_json.assert_not_called()
         self.patch_list_to_json.assert_not_called()
+        self.patch_df_to_csv.assert_not_called()
         self.patch_gx_runner_run.assert_called_once()
         self.patch_set_attributes.assert_called()
         self.patch_format_link.assert_called()
@@ -1222,6 +1293,7 @@ class TestProcessDataset:
         )
         self.patch_dict_to_json.assert_not_called()
         self.patch_list_to_json.assert_not_called()
+        self.patch_df_to_csv.assert_not_called()
         self.patch_gx_runner_run.assert_called_once()
         self.patch_set_attributes.assert_called()
         self.patch_format_link.assert_called()
@@ -1297,6 +1369,175 @@ class TestProcessDataset:
         self.patch_rename_columns.assert_not_called()
         self.patch_custom_transform.assert_not_called()
         self.patch_df_to_json.assert_not_called()
+        self.patch_df_to_csv.assert_not_called()
+
+    def test_process_dataset_upload_false_gx_not_specified_final_format_csv(
+        self, syn: synapseclient.Synapse
+    ):
+        process.process_dataset(
+            dataset_obj=self.dataset_object_csv,
+            staging_path=STAGING_PATH,
+            gx_folder=GX_FOLDER,
+            syn=syn,
+            upload=False,
+        )
+        self.patch_get_entity_as_df.assert_called_once_with(
+            syn_id="syn1111111", source="csv", syn=syn
+        )
+        self.patch_standardize_column_names.assert_called_once_with(
+            df=self.patch_get_entity_as_df.return_value
+        )
+        self.patch_standardize_values.assert_called_once_with(
+            df=self.patch_standardize_column_names.return_value
+        )
+        self.patch_rename_columns.assert_not_called()
+        self.patch_custom_transform.assert_not_called()
+        self.patch_df_to_csv.assert_called_once_with(
+            df=pd.DataFrame,
+            staging_path=STAGING_PATH,
+            filename="neuropath_corr.csv",
+        )
+        self.patch_df_to_json.assert_not_called()
+        self.patch_dict_to_json.assert_not_called()
+        self.patch_list_to_json.assert_not_called()
+        self.patch_gx_runner_run.assert_not_called()
+        self.patch_set_attributes.assert_not_called()
+        self.patch_format_link.assert_not_called()
+        self.patch_load.assert_not_called()
+
+    def test_process_dataset_upload_true_gx_disabled_final_format_csv(
+        self, syn: synapseclient.Synapse
+    ):
+        dataset_object_csv_gx_disabled = {
+            "neuropath_corr": {
+                **self.dataset_object_csv["neuropath_corr"],
+                "gx_enabled": False,
+            }
+        }
+        process.process_dataset(
+            dataset_obj=dataset_object_csv_gx_disabled,
+            staging_path=STAGING_PATH,
+            gx_folder=GX_FOLDER,
+            syn=syn,
+            upload=True,
+        )
+        self.patch_df_to_csv.assert_called_once_with(
+            df=pd.DataFrame,
+            staging_path=STAGING_PATH,
+            filename="neuropath_corr.csv",
+        )
+        self.patch_df_to_json.assert_not_called()
+        self.patch_dict_to_json.assert_not_called()
+        self.patch_list_to_json.assert_not_called()
+        self.patch_gx_runner_run.assert_not_called()
+        self.patch_load.assert_called_once_with(
+            file_path=self.patch_df_to_csv.return_value,
+            provenance=self.dataset_object_csv["neuropath_corr"]["provenance"],
+            destination=self.dataset_object_csv["neuropath_corr"]["destination"],
+            syn=syn,
+        )
+
+    def test_process_dataset_upload_true_gx_enabled_final_format_csv(
+        self, syn: synapseclient.Synapse
+    ):
+        dataset_object_csv_gx_disabled = {
+            "neuropath_corr": {
+                **self.dataset_object_csv["neuropath_corr"],
+                "gx_enabled": True,
+            }
+        }
+        process.process_dataset(
+            dataset_obj=dataset_object_csv_gx_disabled,
+            staging_path=STAGING_PATH,
+            gx_folder=GX_FOLDER,
+            syn=syn,
+            upload=True,
+        )
+        self.patch_df_to_csv.assert_called_once_with(
+            df=pd.DataFrame,
+            staging_path=STAGING_PATH,
+            filename="neuropath_corr.csv",
+        )
+        self.patch_df_to_json.assert_not_called()
+        self.patch_dict_to_json.assert_not_called()
+        self.patch_list_to_json.assert_not_called()
+        self.patch_gx_runner_run.assert_called_once()
+        self.patch_load.assert_called_once_with(
+            file_path=self.patch_df_to_csv.return_value,
+            provenance=self.dataset_object_csv["neuropath_corr"]["provenance"],
+            destination=self.dataset_object_csv["neuropath_corr"]["destination"],
+            syn=syn,
+        )
+
+    def test_process_dataset_type_dict_final_format_csv_failure(
+        self, syn: synapseclient.Synapse
+    ):
+        # Introduces a mismatch between the custom transform's return type and the supported csv output type (dataframe)
+        self.patch_custom_transform.return_value = dict()
+        with pytest.raises(
+            ADTDataProcessingError,
+            match="has final_format 'csv' but its transform produced a dict,",
+        ):
+            process.process_dataset(
+                dataset_obj=self.dataset_object_csv_with_custom_transform,
+                staging_path=STAGING_PATH,
+                gx_folder=GX_FOLDER,
+                syn=syn,
+                upload=False,
+            )
+        self.patch_custom_transform.assert_called_once()
+        self.patch_dict_to_json.assert_not_called()
+        self.patch_list_to_json.assert_not_called()
+        self.patch_df_to_json.assert_not_called()
+        self.patch_df_to_csv.assert_not_called()
+        self.patch_gx_runner_run.assert_not_called()
+        self.patch_load.assert_not_called()
+
+    def test_process_dataset_type_list_final_format_csv_failure(
+        self, syn: synapseclient.Synapse
+    ):
+        # Introduces a mismatch between the custom transform's return type and the supported csv output type (dataframe)
+        self.patch_custom_transform.return_value = list()
+        with pytest.raises(
+            ADTDataProcessingError,
+            match="has final_format 'csv' but its transform produced a list,",
+        ):
+            process.process_dataset(
+                dataset_obj=self.dataset_object_csv_with_custom_transform,
+                staging_path=STAGING_PATH,
+                gx_folder=GX_FOLDER,
+                syn=syn,
+                upload=False,
+            )
+        self.patch_custom_transform.assert_called_once()
+        self.patch_dict_to_json.assert_not_called()
+        self.patch_list_to_json.assert_not_called()
+        self.patch_df_to_json.assert_not_called()
+        self.patch_df_to_csv.assert_not_called()
+        self.patch_gx_runner_run.assert_not_called()
+        self.patch_load.assert_not_called()
+
+    def test_process_dataset_final_format_tsv_fails_fast(
+        self, syn: synapseclient.Synapse
+    ):
+        with pytest.raises(ADTDataProcessingError):
+            process.process_dataset(
+                dataset_obj=self.dataset_object_tsv,
+                staging_path=STAGING_PATH,
+                gx_folder=GX_FOLDER,
+                syn=syn,
+                upload=False,
+            )
+        self.patch_get_entity_as_df.assert_not_called()
+        self.patch_standardize_column_names.assert_not_called()
+        self.patch_standardize_values.assert_not_called()
+        self.patch_custom_transform.assert_not_called()
+        self.patch_dict_to_json.assert_not_called()
+        self.patch_list_to_json.assert_not_called()
+        self.patch_df_to_json.assert_not_called()
+        self.patch_df_to_csv.assert_not_called()
+        self.patch_gx_runner_run.assert_not_called()
+        self.patch_load.assert_not_called()
 
 
 class TestCreateDataManifest:
