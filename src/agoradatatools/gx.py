@@ -288,7 +288,7 @@ class GreatExpectationsRunner:
             return
 
         logger.info(
-            f"Running the {self.expectation_suite_name} suite on dataset {self.dataset_name}"
+            f"Running the {self.expectation_suite_name} data validation suite on dataset {self.dataset_name}"
         )
 
         if self.dataset_path.endswith(".csv"):

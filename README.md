@@ -113,7 +113,7 @@ adt validate staging/model_details.json --config configs/model_ad_preprod.yaml
 adt validate staging/model_details.json --suite model_details_new --config configs/model_ad_preprod.yaml
 ```
 
-`adt validate` works on local files only and never uploads anything. It prints any failures and warnings, writes the HTML report to `<staging_path>/gx_reports/<report_name>.html` (`<dataset>.html`, or `<dataset>_<suite>.html` when the suite differs), and raises `ADTDataValidationError` (exit code 1) if any expectation fails.
+`adt validate` works on local files only and never uploads anything. It prints any failures and warnings, writes the HTML report to `<staging_path>/gx_reports/<report_name>.html` (`<dataset>.html`, or `<dataset>_with_suite_<suite>.html` when the suite differs), and raises `ADTDataValidationError` (exit code 1) if any expectation fails.
 
 ### Updating Your Local Python Version
 
