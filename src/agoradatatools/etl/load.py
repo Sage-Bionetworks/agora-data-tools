@@ -126,31 +126,25 @@ def df_to_json(data_as_df: pd.DataFrame, staging_path: str, filename: str) -> st
     return temp_json.name
 
 
-def df_to_csv(df: pd.DataFrame, staging_path: str, filename: str) -> str:
-    """Converts a data frame into a csv file.
-
-    List-valued cells are joined into a comma-separated string instead of
-    being written as their Python list representation (e.g. ['A', 'B'] -> "A,B").
+def _cast_whole_number_floats_to_int64(df: pd.DataFrame) -> pd.DataFrame:
+    """Casts float columns that only hold whole numbers to nullable Int64.
 
     A nullable integer field that has round-tripped through JSON (which has no way to
-    represent "integer with nulls") arrives here as a float64 column, e.g. 2009.0/NaN
-    instead of 2009/<NA>. Any float64 column whose non-null values are all whole numbers
-    is cast to nullable "Int64" before writing, so such fields export as "2009" rather than
-    "2009.0". Columns with genuine fractional values (e.g. correlation scores) are left
-    untouched, since not every value in those columns is a whole number. A whole-number
-    float column is only cast if every one of its values also fits in a signed 64-bit
-    integer; if any single value is out of that range (e.g. 1e20), the entire column is
-    left as float64 rather than raising on the cast.
+    represent "integer with nulls") arrives as a float64 column, e.g. 2009.0/NaN instead of
+    2009/<NA>. Casting it to Int64 lets it export as "2009" rather than "2009.0".
+
+    A float column is cast only if it has at least one non-null value, every non-null value
+    is a whole number, and every non-null value fits in a signed 64-bit integer. Columns
+    with genuine fractional values (e.g. correlation scores), all-null columns, and columns
+    with any value out of the Int64 range (e.g. 1e20) are left as they are, since casting
+    the last of these would raise. Non-float columns are never changed.
 
     Args:
-        df (pd.DataFrame): DataFrame to be converted to a csv file
-        staging_path (str): Path to staging directory
-        filename (str): name of csv file to be created
+        df: The DataFrame to cast. It isn't modified.
 
     Returns:
-        str: Returns a string containing the name of the new CSV file
+        pd.DataFrame: A copy of df with the qualifying float columns cast to Int64.
     """
-
     df = df.copy()
     for column in df.columns:
         if pd.api.types.is_float_dtype(df[column]):
@@ -162,7 +156,23 @@ def df_to_csv(df: pd.DataFrame, staging_path: str, filename: str) -> str:
                 and (non_null < 2**63).all()
             ):
                 df[column] = df[column].astype("Int64")
+    return df
 
+
+def _join_list_cells(df: pd.DataFrame) -> pd.DataFrame:
+    """Joins list-valued cells into comma-separated strings.
+
+    Each list cell becomes its items joined with "," (e.g. ['A', 'B'] -> "A,B"), instead of
+    being written to a csv as its Python list representation. Cells that aren't lists are
+    left as they are, and columns with no list cells aren't touched at all.
+
+    Args:
+        df: The DataFrame to convert. It isn't modified.
+
+    Returns:
+        pd.DataFrame: A copy of df with every list cell joined into a string.
+    """
+    df = df.copy()
     # Only touch columns that actually contain list values, rather than mapping over the
     # whole DataFrame: df.map() does not preserve nullable extension dtypes (e.g. "Int64"),
     # silently coercing them back to float64 (and reintroducing a trailing ".0" on export)
@@ -174,6 +184,29 @@ def df_to_csv(df: pd.DataFrame, staging_path: str, filename: str) -> str:
                 if isinstance(cell, list)
                 else cell
             )
+    return df
+
+
+def df_to_csv(df: pd.DataFrame, staging_path: str, filename: str) -> str:
+    """Converts a data frame into a csv file.
+
+    Before writing, float columns that only hold whole numbers are cast to nullable Int64
+    (see _cast_whole_number_floats_to_int64), so nullable integers that round-tripped
+    through JSON export as "2009" rather than "2009.0". List-valued cells are then joined
+    into comma-separated strings (see _join_list_cells), e.g. ['A', 'B'] -> "A,B".
+
+    Args:
+        df (pd.DataFrame): DataFrame to be converted to a csv file
+        staging_path (str): Path to staging directory
+        filename (str): name of csv file to be created
+
+    Returns:
+        str: Returns a string containing the name of the new CSV file
+    """
+
+    df = _cast_whole_number_floats_to_int64(df)
+    df = _join_list_cells(df)
+
     temp_csv = open(os.path.join(staging_path, filename), "w+")
     df.to_csv(path_or_buf=temp_csv, index=False)
     temp_csv.close()
