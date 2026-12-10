@@ -86,7 +86,7 @@ Perform the following one-time steps to set up your local environment and obtain
     * pipenv
       ```bash
       pipenv install
-      # To develop locally you want to add --dev
+      # To develop locally, or to run the scripts in src/preprocessing, you want to add --dev
       # pipenv install --dev
       pipenv shell
       ```
