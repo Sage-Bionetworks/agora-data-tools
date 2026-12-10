@@ -146,7 +146,8 @@ class TestGreatExpectationsRunner:
             nested_columns=None,
         )
         expected = (
-            runner.validations_path + "/test/path/to/metabolomics_custom_suite.html"
+            runner.validations_path
+            + "/test/path/to/metabolomics_with_suite_custom_suite.html"
         )
         mocked_checkpoint_result = mock.create_autospec(CheckpointResult)
         mocked_validation_result_identifier = mock.create_autospec(
@@ -168,7 +169,7 @@ class TestGreatExpectationsRunner:
             patch_copy.assert_called_once_with(
                 runner.validations_path + "/test/path/to/file.html",
                 runner.validations_path
-                + "/test/path/to/metabolomics_custom_suite.html",
+                + "/test/path/to/metabolomics_with_suite_custom_suite.html",
             )
             assert result == expected
 
