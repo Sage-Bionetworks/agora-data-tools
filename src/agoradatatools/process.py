@@ -390,7 +390,7 @@ def process_dataset(
             )
 
     elif upload:
-        file_id, file_version = load.load(
+        load.load(
             file_path=output_path,
             provenance=provenance_ids,
             destination=dataset_obj[dataset_name]["destination"],
