@@ -736,6 +736,71 @@ class TestUploadManifestAndDataversion:
         )
 
 
+class TestWriteOutput:
+    WRITERS = ("df_to_csv", "dict_to_json", "list_to_json", "df_to_json")
+
+    def setup_method(self):
+        self.writers = {
+            name: patch.object(load, name, return_value=f"staging/out.{name}").start()
+            for name in self.WRITERS
+        }
+
+    def teardown_method(self):
+        mock.patch.stopall()
+
+    def _write(self, transform_result, final_format):
+        return process._write_output(
+            transform_result=transform_result,
+            final_format=final_format,
+            staging_path="staging",
+            filename=f"my_dataset.{final_format}",
+            dataset_name="my_dataset",
+        )
+
+    @pytest.mark.parametrize(
+        "final_format, transform_result, expected_writer",
+        [
+            ("csv", pd.DataFrame({"a": [1]}), "df_to_csv"),
+            ("json", {"a": 1}, "dict_to_json"),
+            ("json", [{"a": 1}], "list_to_json"),
+            ("json", pd.DataFrame({"a": [1]}), "df_to_json"),
+        ],
+    )
+    def test_uses_the_writer_for_the_format_and_result_type(
+        self, final_format, transform_result, expected_writer
+    ):
+        """Test that each format and result type combination uses its own writer."""
+        # GIVEN a transform result and a final_format
+        # WHEN the output is written
+        result = self._write(transform_result, final_format)
+        # THEN only the expected writer is called, with the staging path and filename
+        for name, writer in self.writers.items():
+            if name == expected_writer:
+                writer.assert_called_once()
+                assert writer.call_args.kwargs["staging_path"] == "staging"
+                assert (
+                    writer.call_args.kwargs["filename"] == f"my_dataset.{final_format}"
+                )
+            else:
+                writer.assert_not_called()
+        # AND the writer's returned path is passed back
+        assert result == f"staging/out.{expected_writer}"
+
+    @pytest.mark.parametrize("transform_result", [{"a": 1}, [{"a": 1}]])
+    def test_csv_with_dict_or_list_result_raises(self, transform_result):
+        """Test that a dict or list result can't be written as a csv."""
+        # GIVEN a dict or list transform result
+        # WHEN it's written with final_format "csv"
+        # THEN it raises an ADTDataProcessingError naming the dataset and result type
+        with pytest.raises(ADTDataProcessingError) as exc_info:
+            self._write(transform_result, "csv")
+        assert "'my_dataset'" in str(exc_info.value)
+        assert type(transform_result).__name__ in str(exc_info.value)
+        # AND nothing is written
+        for writer in self.writers.values():
+            writer.assert_not_called()
+
+
 class TestProcessDataset:
     dataset_object = {
         "neuropath_corr": {
@@ -1468,17 +1533,29 @@ class TestProcessDataset:
         self.patch_gx_runner_run.assert_not_called()
         self.patch_load.assert_not_called()
 
-    def test_process_dataset_final_format_tsv_fails_fast(
-        self, syn: synapseclient.Synapse
+    @pytest.mark.parametrize("final_format", ["tsv", "zip", "foo"])
+    def test_process_dataset_unsupported_final_format_fails_fast(
+        self, syn: synapseclient.Synapse, final_format: str
     ):
+        """Test that an unsupported final_format fails before anything is processed.
+
+        The check runs before the transform, so the transform's result type (DataFrame,
+        dict or list) can't affect it; only the final_format value is varied.
+        """
+        # GIVEN a dataset configured with an unsupported final_format
+        dataset_obj = copy.deepcopy(self.dataset_object_tsv)
+        dataset_obj["neuropath_corr"]["final_format"] = final_format
+        # WHEN process_dataset is called
+        # THEN it raises an ADTDataProcessingError
         with pytest.raises(ADTDataProcessingError):
             process.process_dataset(
-                dataset_obj=self.dataset_object_tsv,
+                dataset_obj=dataset_obj,
                 staging_path=STAGING_PATH,
                 gx_folder=GX_FOLDER,
                 syn=syn,
                 upload=False,
             )
+        # AND nothing was downloaded, transformed, written, validated or uploaded
         self.patch_get_entity_as_df.assert_not_called()
         self.patch_standardize_column_names.assert_not_called()
         self.patch_standardize_values.assert_not_called()
