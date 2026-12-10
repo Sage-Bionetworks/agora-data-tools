@@ -19,6 +19,7 @@ pip install ".[preprocessing]"
 """
 
 import os
+import argparse
 from pathlib import Path
 import pandas as pd
 import mygene
@@ -42,10 +43,12 @@ PROTEOMICS_FILE_MAPS = {
 }
 
 
-def get_proteomics_file_syn_ids(config_file: str) -> list[str]:
+def get_proteomics_file_configs(config_file: str) -> list[dict[str, str]]:
     """
-    Look through the Model-AD config file, find all proteomics source files, and return their Synapse IDs. This
-    function assumes that names of each proteomics data file can be in the config file found under:
+    Look through the Model-AD config file, find all proteomics source files, and return their config objects. This
+    function uses the "protein_de_individual" and "protein_de_aggregate" transform config sections to distinguish
+    between individual and aggregate proteomics files, which have different formats. It assumes that names of each
+    proteomics data file are in the transform config under:
         "protein_de_individual" -> the "model_map" section
         "protein_de_aggregate" -> the "file_metadata" section
 
@@ -56,12 +59,14 @@ def get_proteomics_file_syn_ids(config_file: str) -> list[str]:
         config_file: Path to the Model-AD configuration file
 
     Returns:
-        A list of Synapse IDs corresponding to the proteomics source files
+        A list of dictionaries corresponding to the proteomics source files, each containing at "name", "format", and
+        "id" keys
 
     Raises:
         ValueError: If the individual or aggregate proteomics datasets are missing from the config
         ValueError: If no proteomics data files exist in the "model_map" and/or "file_metadata" config section for the
             respective datasets.
+        ValueError: If there are duplicate file names in config["files"].
     """
     config = utils._get_config(config_path=config_file)
 
@@ -90,11 +95,19 @@ def get_proteomics_file_syn_ids(config_file: str) -> list[str]:
 
         data_files.extend(files.keys())
 
-    # Get the Synapse ID for each file. The names in "data_files" match the "name" field in the config["files"] list.
-    syn_ids = {file["id"] for file in config["files"] if file["name"] in data_files}
-    print(f"\nFound {len(syn_ids)} proteomics data files.\n")
+    # Narrow down the file config to only files that are listed in the proteomics data sets
+    proteomics_files = [file for file in config["files"] if file["name"] in data_files]
 
-    return list(syn_ids)
+    # Raise if there are duplicate file names in the specs
+    all_names = [file["name"] for file in proteomics_files]
+    duplicates = [name for name in set(all_names) if all_names.count(name) > 1]
+    if duplicates:
+        raise ValueError(
+            f"Duplicate file names found in config['files']: {' '.join(duplicates)}"
+        )
+
+    print(f"\nFound {len(proteomics_files)} proteomics data files.\n")
+    return proteomics_files
 
 
 def extract_ids_from_file(df: pd.DataFrame) -> list[str]:
@@ -140,10 +153,9 @@ def format_uniprot_ids(header_ids: set[str]) -> pd.DataFrame:
     if not header_ids_clean:
         raise ValueError("No valid header IDs found")
 
-    # Print a message if NA values were found, as a warning
     if len(header_ids) != len(header_ids_clean):
         print(
-            f"{len(header_ids) - len(header_ids_clean)} NA values found in `header_ids`"
+            f"{len(header_ids) - len(header_ids_clean)} NA or invalid values removed from `header_ids`"
         )
 
     # Split into gene symbols and Uniprot IDs
@@ -176,8 +188,8 @@ def format_mygene_results(results: dict[str, list[dict | str]]) -> pd.DataFrame:
     """
     Formats the results returned by MyGene into a DataFrame with one row per Ensembl ID. MyGene results are a nested
     dictionary, and also include Ensembl IDs for related species that share the same UniProt ID. This function filters
-    to human and mouse Ensembl IDs only, and expands lists of Ensembl IDs into separate rows in cases where a UniProt
-    ID maps to more than one Ensembl ID.
+    to mouse Ensembl IDs only, and expands lists of Ensembl IDs into separate rows in cases where a UniProt ID maps to
+    more than one Ensembl ID.
 
     Args:
         results: The nested dictionary returned by MyGene, with the mapped IDs stored under the "out" key
@@ -290,11 +302,11 @@ def map_accessions(
     syn.login(silent=True)
 
     # 1. Read all proteomics files specified in the config
-    syn_ids = get_proteomics_file_syn_ids(config_file)
+    proteomics_files = get_proteomics_file_configs(config_file)
 
     dfs = [
-        extract.get_entity_as_df(syn_id=syn_id, source="csv", syn=syn)
-        for syn_id in syn_ids
+        extract.get_entity_as_df(syn_id=file["id"], source=file["format"], syn=syn)
+        for file in proteomics_files
     ]
 
     # 2. Extract all UniProt IDs from the files and put them into a DataFrame
@@ -333,13 +345,32 @@ def map_accessions(
                 "upload_synid must be provided if upload_to_synapse is True"
             )
 
+        provenance = [file["id"] for file in proteomics_files]
         syn_file = load.load(
-            output_file, provenance=syn_ids, destination=upload_synid, syn=syn
+            output_file, provenance=provenance, destination=upload_synid, syn=syn
         )
         print(f"\nUploaded to {syn_file[0]}.{syn_file[1]}\n")
 
 
-if __name__ == "__main__":
+def parse_args() -> argparse.Namespace:
+    """Parse command-line arguments. The only allowed argument is --upload."""
+    parser = argparse.ArgumentParser(
+        description="Map UniProt IDs to Ensembl IDs for Model-AD proteomics data."
+    )
+
+    parser.add_argument(
+        "--upload",
+        action="store_true",
+        default=False,
+        help="Whether to upload the resulting file to Synapse. If omitted, the file will not be uploaded",
+    )
+    return parser.parse_args()
+
+
+def main() -> None:
+    """Entry point when run from the command line."""
+    args = parse_args()
+
     # This file is located at agora-data-tools/src/preprocessing/model_ad/map_uniprot_to_ensembl.py,
     # so the repository root is 4 parents up (0-indexed)
     repo_root = Path(__file__).parents[3]
@@ -351,6 +382,10 @@ if __name__ == "__main__":
     map_accessions(
         config_file=DEFAULT_MODEL_AD_CONFIG_FILE,
         output_file=DEFAULT_OUTPUT_FILENAME,
-        upload_to_synapse=True,
+        upload_to_synapse=args.upload,
         upload_synid=DEFAULT_MODEL_AD_SOURCE_FOLDER_ID,
     )
+
+
+if __name__ == "__main__":
+    main()

@@ -5,6 +5,7 @@ functions work correctly with the MyGene response and the expected file formats,
 function end-to-end.
 """
 
+import sys
 from unittest.mock import ANY, patch
 
 import numpy as np
@@ -17,7 +18,7 @@ from preprocessing.model_ad.map_uniprot_to_ensembl import (
     extract_ids_from_file,
     format_mygene_results,
     format_uniprot_ids,
-    get_proteomics_file_syn_ids,
+    get_proteomics_file_configs,
     map_accessions,
 )
 
@@ -49,46 +50,69 @@ class TestMapUniprotToEnsembl:
     }
     _STAGING_PATH = "/tmp/staging"
 
-    @pytest.fixture(autouse=True)
     def setup_method(self):
+        self.patchers = []
+
         # Doesn't need a return value
-        self.patch_syn_login = patch.object(
+        _patch_syn_login = patch.object(
             map_uniprot_to_ensembl.synapseclient.Synapse, "login"
-        ).start()
+        )
+        self.patch_syn_login = _patch_syn_login.start()
+        self.patchers.append(_patch_syn_login)
+
         # Return value determined by the mock function
-        self.patch_get_entity_as_df = patch.object(
+        _patch_get_entity_as_df = patch.object(
             map_uniprot_to_ensembl.extract,
             "get_entity_as_df",
             side_effect=self._get_entity_as_df_mock,
-        ).start()
+        )
+        self.patch_get_entity_as_df = _patch_get_entity_as_df.start()
+        self.patchers.append(_patch_get_entity_as_df)
+
         # Always return the _simple_config() output
-        self.patch_get_config = patch.object(
+        _patch_get_config = patch.object(
             map_uniprot_to_ensembl.utils,
             "_get_config",
             return_value=self._simple_config(),
-        ).start()
+        )
+        self.patch_get_config = _patch_get_config.start()
+        self.patchers.append(_patch_get_config)
+
         # Doesn't need a return value
-        self.patch_create_temp_location = patch.object(
+        _patch_create_temp_location = patch.object(
             map_uniprot_to_ensembl.load, "create_temp_location"
-        ).start()
+        )
+        self.patch_create_temp_location = _patch_create_temp_location.start()
+        self.patchers.append(_patch_create_temp_location)
+
         # Always return the _mygene_response() output
-        self.patch_query_many = patch.object(
+        _patch_query_many = patch.object(
             map_uniprot_to_ensembl.mygene.MyGeneInfo,
             "querymany",
             return_value=self._mygene_response(),
-        ).start()
+        )
+        self.patch_query_many = _patch_query_many.start()
+        self.patchers.append(_patch_query_many)
+
         # Always return "/tmp/staging/file.csv"
-        self.patch_df_to_csv = patch.object(
+        _patch_df_to_csv = patch.object(
             map_uniprot_to_ensembl.load,
             "df_to_csv",
             return_value=f"{self._STAGING_PATH}/file.csv",
-        ).start()
+        )
+        self.patch_df_to_csv = _patch_df_to_csv.start()
+        self.patchers.append(_patch_df_to_csv)
+
         # Always return ("syn1234", 5)
-        self.patch_load = patch.object(
+        _patch_load = patch.object(
             map_uniprot_to_ensembl.load, "load", return_value=("syn1234", 5)
-        ).start()
-        yield
-        patch.stopall()
+        )
+        self.patch_load = _patch_load.start()
+        self.patchers.append(_patch_load)
+
+    def teardown_method(self):
+        for patcher in self.patchers:
+            patcher.stop()
 
     def _simple_config(self):
         """
@@ -97,8 +121,8 @@ class TestMapUniprotToEnsembl:
         return {
             "staging_path": self._STAGING_PATH,
             "files": [
-                {"name": "ind_file", "id": self._SYN_IDS["ind_file"]},
-                {"name": "agg_file", "id": self._SYN_IDS["agg_file"]},
+                {"name": "ind_file", "format": "csv", "id": self._SYN_IDS["ind_file"]},
+                {"name": "agg_file", "format": "csv", "id": self._SYN_IDS["agg_file"]},
             ],
             "datasets": [
                 {
@@ -248,18 +272,69 @@ class TestMapUniprotToEnsembl:
             )
 
 
-class TestGetProteomicsFileSynIds:
+class TestMapUniprotToEnsemblCLI:
+    """Tests for the command-line interface of map_uniprot_to_ensembl."""
+
+    def setup_method(self):
+        self._patch_map_accessions_obj = patch.object(
+            map_uniprot_to_ensembl, "map_accessions"
+        )
+        self.patch_map_accessions = self._patch_map_accessions_obj.start()
+
+        self._patch_sys_argv_obj = patch.object(
+            sys, "argv", ["map_uniprot_to_ensembl.py"]
+        )
+        self.patch_sys_argv = self._patch_sys_argv_obj.start()
+
+        self._patch_chdir = patch.object(map_uniprot_to_ensembl.os, "chdir")
+        self.patch_chdir = self._patch_chdir.start()
+
+    def teardown_method(self):
+        self._patch_map_accessions_obj.stop()
+        self._patch_sys_argv_obj.stop()
+        self._patch_chdir.stop()
+
+    def test_omitting_upload_flag_defaults_to_false(self):
+        """
+        Tests that omitting the --upload flag results in upload_to_synapse being False.
+        """
+        map_uniprot_to_ensembl.main()
+
+        self.patch_map_accessions.assert_called_once_with(
+            config_file=map_uniprot_to_ensembl.DEFAULT_MODEL_AD_CONFIG_FILE,
+            output_file=map_uniprot_to_ensembl.DEFAULT_OUTPUT_FILENAME,
+            upload_to_synapse=False,
+            upload_synid=map_uniprot_to_ensembl.DEFAULT_MODEL_AD_SOURCE_FOLDER_ID,
+        )
+
+    def test_including_upload_flag_sets_to_true(self):
+        """
+        Tests that including the --upload flag results in upload_to_synapse being True.
+        """
+        self.patch_sys_argv[:] = ["map_uniprot_to_ensembl.py", "--upload"]
+        map_uniprot_to_ensembl.main()
+
+        self.patch_map_accessions.assert_called_once_with(
+            config_file=map_uniprot_to_ensembl.DEFAULT_MODEL_AD_CONFIG_FILE,
+            output_file=map_uniprot_to_ensembl.DEFAULT_OUTPUT_FILENAME,
+            upload_to_synapse=True,
+            upload_synid=map_uniprot_to_ensembl.DEFAULT_MODEL_AD_SOURCE_FOLDER_ID,
+        )
+
+
+class TestGetProteomicsFileConfigs:
     """
-    Tests for get_proteomics_file_syn_ids. The config read is patched so no file is read from disk.
+    Tests for get_proteomics_file_configs. The config read is patched so no file is read from disk.
     """
 
-    @pytest.fixture(autouse=True)
     def setup_method(self):
-        self.patch_get_config = patch.object(
+        self._patch_get_config_obj = patch.object(
             map_uniprot_to_ensembl.utils, "_get_config"
-        ).start()
-        yield
-        patch.stopall()
+        )
+        self.patch_get_config = self._patch_get_config_obj.start()
+
+    def teardown_method(self):
+        self._patch_get_config_obj.stop()
 
     def _simple_config(self):
         """
@@ -269,12 +344,12 @@ class TestGetProteomicsFileSynIds:
         """
         return {
             "files": [
-                {"name": "ind_file1", "id": "syn1.1"},
-                {"name": "ind_file2", "id": "syn2.2"},
-                {"name": "agg_file1", "id": "syn3.3"},
-                {"name": "agg_file2", "id": "syn4.4"},
-                {"name": "unrelated_file1", "id": "syn99.1"},
-                {"name": "unrelated_file2", "id": "syn99.2"},
+                {"name": "ind_file1", "format": "csv", "id": "syn1.1"},
+                {"name": "ind_file2", "format": "csv", "id": "syn2.2"},
+                {"name": "agg_file1", "format": "csv", "id": "syn3.3"},
+                {"name": "agg_file2", "format": "csv", "id": "syn4.4"},
+                {"name": "unrelated_file1", "format": "csv", "id": "syn99.1"},
+                {"name": "unrelated_file2", "format": "csv", "id": "syn99.2"},
             ],
             "datasets": [
                 {
@@ -326,30 +401,41 @@ class TestGetProteomicsFileSynIds:
         config["datasets"][index][dataset] = new_files
         return config
 
-    def test_returns_syn_ids_for_all_proteomics_files(self):
+    def _sort_config(self, list_of_dicts: list[dict[str, str]]) -> list[dict[str, str]]:
+        """Helper function to sort a list of file config dictionaries by their "id" key."""
+        return sorted(list_of_dicts, key=lambda x: x["id"])
+
+    def test_returns_specs_for_all_proteomics_files(self):
         """
         Synapse IDs for every file listed in model_map and file_metadata should be returned, and nothing else
         (metadata files, mapping files, and unrelated files are excluded).
         """
         self.patch_get_config.return_value = self._simple_config()
 
-        result = get_proteomics_file_syn_ids("some/config.yaml")
-
-        assert sorted(result) == ["syn1.1", "syn2.2", "syn3.3", "syn4.4"]
+        result = get_proteomics_file_configs("some/config.yaml")
+        expected_result = [
+            {"name": "ind_file1", "format": "csv", "id": "syn1.1"},
+            {"name": "ind_file2", "format": "csv", "id": "syn2.2"},
+            {"name": "agg_file1", "format": "csv", "id": "syn3.3"},
+            {"name": "agg_file2", "format": "csv", "id": "syn4.4"},
+        ]
+        assert self._sort_config(result) == expected_result
         self.patch_get_config.assert_called_once_with(config_path="some/config.yaml")
 
-    def test_returns_unique_syn_ids_with_duplicate_files_list(self):
+    def test_raises_with_duplicate_files_list(self):
         """
-        A file listed twice in the config["files"] list should only appear once in the output.
+        A file listed twice in the config["files"] list should raise a ValueError.
         """
         # Add a duplicate file with the same name to the files list
         config = self._simple_config()
         config["files"].append(config["files"][0])
         self.patch_get_config.return_value = config
 
-        result = get_proteomics_file_syn_ids("some/config.yaml")
-
-        assert sorted(result) == ["syn1.1", "syn2.2", "syn3.3", "syn4.4"]
+        with pytest.raises(
+            ValueError,
+            match=f"Duplicate file names found in config\\['files'\\]: {config['files'][0]['name']}",
+        ):
+            get_proteomics_file_configs("some/config.yaml")
 
     def test_returns_unique_syn_ids_with_shared_file(self):
         """
@@ -358,7 +444,9 @@ class TestGetProteomicsFileSynIds:
         """
         # Add a file that is shared between the individual and aggregate datasets
         config = self._simple_config()
-        config["files"].append({"name": "shared_file", "id": "syn_shared"})
+        config["files"].append(
+            {"name": "shared_file", "format": "csv", "id": "syn_shared"}
+        )
 
         ind_map = {"model_map": {"ind_file1": "LOAD2", "shared_file": "LOAD2"}}
         agg_map = {
@@ -372,8 +460,14 @@ class TestGetProteomicsFileSynIds:
         config = self._replace_dataset_files(config, "protein_de_aggregate", agg_map)
         self.patch_get_config.return_value = config
 
-        result = get_proteomics_file_syn_ids("some/config.yaml")
-        assert sorted(result) == ["syn1.1", "syn3.3", "syn_shared"]
+        result = get_proteomics_file_configs("some/config.yaml")
+
+        expected_result = [
+            {"name": "ind_file1", "format": "csv", "id": "syn1.1"},
+            {"name": "agg_file1", "format": "csv", "id": "syn3.3"},
+            {"name": "shared_file", "format": "csv", "id": "syn_shared"},
+        ]
+        assert self._sort_config(result) == expected_result
 
     def test_file_names_not_in_files_list_are_ignored(self):
         """
@@ -387,10 +481,16 @@ class TestGetProteomicsFileSynIds:
 
         self.patch_get_config.return_value = config
 
-        result = get_proteomics_file_syn_ids("some/config.yaml")
+        result = get_proteomics_file_configs("some/config.yaml")
+
+        expected_result = [
+            {"name": "ind_file1", "format": "csv", "id": "syn1.1"},
+            {"name": "agg_file1", "format": "csv", "id": "syn3.3"},
+            {"name": "agg_file2", "format": "csv", "id": "syn4.4"},
+        ]
 
         # We replaced ind_file2 with a non-existent file, so syn2.2 should be excluded from the result
-        assert sorted(result) == ["syn1.1", "syn3.3", "syn4.4"]
+        assert self._sort_config(result) == expected_result
 
     @pytest.mark.parametrize(
         "missing_dataset",
@@ -410,7 +510,7 @@ class TestGetProteomicsFileSynIds:
         with pytest.raises(
             ValueError, match=f"Missing {missing_dataset} dataset in the config"
         ):
-            get_proteomics_file_syn_ids("some/config.yaml")
+            get_proteomics_file_configs("some/config.yaml")
 
     @pytest.mark.parametrize(
         "dataset_name,file_map",
@@ -434,7 +534,7 @@ class TestGetProteomicsFileSynIds:
             ValueError,
             match=f"No proteomics data files found in {dataset_name}/{file_map}",
         ):
-            get_proteomics_file_syn_ids("some/config.yaml")
+            get_proteomics_file_configs("some/config.yaml")
 
     @pytest.mark.parametrize(
         "dataset_name",
@@ -453,7 +553,7 @@ class TestGetProteomicsFileSynIds:
         with pytest.raises(
             ValueError, match=f"No proteomics data files found in {dataset_name}"
         ):
-            get_proteomics_file_syn_ids("some/config.yaml")
+            get_proteomics_file_configs("some/config.yaml")
 
 
 class TestExtractIdsFromFile:
@@ -598,7 +698,10 @@ class TestFormatUniprotIds:
             }
         )
         pd.testing.assert_frame_equal(self._sorted(result), self._sorted(expected))
-        assert "7 NA values found in `header_ids`" in capsys.readouterr().out
+        assert (
+            "7 NA or invalid values removed from `header_ids`"
+            in capsys.readouterr().out
+        )
 
     def test_no_warning_when_all_ids_valid(self, capsys):
         """
@@ -606,7 +709,7 @@ class TestFormatUniprotIds:
         """
         format_uniprot_ids({"Gene1|P12345"})
 
-        assert "NA values found" not in capsys.readouterr().out
+        assert "NA or invalid values removed from" not in capsys.readouterr().out
 
     @pytest.mark.parametrize(
         "header_ids",
