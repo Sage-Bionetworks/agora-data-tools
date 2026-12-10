@@ -277,7 +277,12 @@ def process_dataset(
         entity_name = entity["name"]
         file_ids.append(entity_id)
 
-        df = extract.get_entity_as_df(syn_id=entity_id, source=entity_format, syn=syn)
+        df = extract.get_entity_as_df(
+            syn_id=entity_id,
+            source=entity_format,
+            syn=syn,
+            auto_delete=entity.get("auto_delete", False),
+        )
         df = utils.standardize_column_names(df=df)
         df = utils.standardize_values(df=df)
         raw_entities[entity_name] = df
@@ -383,17 +388,22 @@ def process_dataset(
                     syn_id=file_id, version=file_version
                 ),
             )
-        return dataset_report
 
-    else:
-        if upload:
-            file_id, file_version = load.load(
-                file_path=output_path,
-                provenance=provenance_ids,
-                destination=dataset_obj[dataset_name]["destination"],
-                syn=syn,
-            )
-        return None
+    elif upload:
+        load.load(
+            file_path=output_path,
+            provenance=provenance_ids,
+            destination=dataset_obj[dataset_name]["destination"],
+            syn=syn,
+        )
+
+    if dataset_obj[dataset_name].get("auto_delete_output"):
+        try:
+            Path(output_path).unlink()
+        except OSError as exc:
+            logger.warning("Failed to delete %s: %s", output_path, exc)
+
+    return dataset_report if gx_enabled else None
 
 
 def create_data_manifest(
