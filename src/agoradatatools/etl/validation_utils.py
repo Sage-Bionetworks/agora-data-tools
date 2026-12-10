@@ -284,6 +284,9 @@ def reject_empty_dataframe(df: pd.DataFrame) -> None:
 
     Used by many-of-a-kind data-file specs so an empty CSV fails before the
     transform treats leftover keys as data files.
+
+    The raised text is only "is empty" because _validate_one prefixes the
+    message with the dataset name.
     """
     if len(df) == 0:
         raise ValueError("is empty")
