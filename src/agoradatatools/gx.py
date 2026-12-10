@@ -21,9 +21,9 @@ class GreatExpectationsRunner:
     """Class to run great expectations on a dataset and upload the HTML report to Synapse
 
     Attributes:
-        failures (bool): Whether or not the GX run had any failed expectations.
+        failures (bool): Whether the GX run had any failed expectations.
         failure_message (str): Message of the GX run if any expectations failed.
-        warnings (bool): Whether or not the GX run had any warnings.
+        warnings (bool): Whether the GX run had any warnings.
         warning_message (str): Summary message for the GX run if any expectations had warnings.
         report_file (str): Synapse ID of the GX report file.
         report_version (int): Version number of the GX report file.
@@ -107,6 +107,22 @@ class GreatExpectationsRunner:
             )
         return exists
 
+    @staticmethod
+    def _build_report_name(dataset_name: str, expectation_suite_name: str) -> str:
+        """Builds the Synapse-API friendly report file name for a dataset/suite pairing.
+
+        Args:
+            dataset_name (str): The dataset's name.
+            expectation_suite_name (str): The expectation suite's name.
+
+        Returns:
+            str: `<dataset_name>.html` if the suite shares the dataset's name, otherwise
+                `<dataset_name>_with_suite_<expectation_suite_name>.html`.
+        """
+        if dataset_name == expectation_suite_name:
+            return dataset_name + ".html"
+        return f"{dataset_name}_with_suite_{expectation_suite_name}.html"
+
     def get_results_path(self, checkpoint_result: CheckpointResult) -> str:
         """Gets the path to the most recent HTML report for a checkpoint,
         copies it to a Synapse-API friendly name, and returns the new path
@@ -124,12 +140,9 @@ class GreatExpectationsRunner:
             *original_results_path_items,
         )
 
-        if self.dataset_name == self.expectation_suite_name:
-            report_name = self.dataset_name + ".html"
-        else:
-            report_name = (
-                f"{self.dataset_name}_with_suite_{self.expectation_suite_name}.html"
-            )
+        report_name = self._build_report_name(
+            self.dataset_name, self.expectation_suite_name
+        )
         new_results_path_items = original_results_path_items
         new_results_path_items[-1] = report_name
         new_results_path = os.path.join(
