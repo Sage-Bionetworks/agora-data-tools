@@ -235,6 +235,57 @@ def _get_gx_nested_columns(dataset_obj: dict[str, dict[str, Any]]) -> list[str] 
     return dataset_obj[dataset_name].get("gx_nested_columns")
 
 
+def _write_output(
+    transform_result: DataFrame | dict | list,
+    final_format: str,
+    staging_path: str,
+    filename: str,
+    dataset_name: str,
+) -> str:
+    """Writes a transform result to staging_path in final_format.
+
+    A csv can only be written from a DataFrame, so a dict or list result raises. For json,
+    each result type has its own writer.
+
+    Args:
+        transform_result: The dataset's transform result.
+        final_format: The dataset's final_format, "json" or "csv". Other values are rejected
+            earlier, in process_dataset.
+        staging_path: Path to the staging directory.
+        filename: Name of the output file.
+        dataset_name: The dataset's name, used in error messages.
+
+    Returns:
+        str: Path to the written file.
+
+    Raises:
+        ADTDataProcessingError: If final_format is "csv" and transform_result is a dict
+            or list.
+    """
+    if final_format == "csv":
+        if isinstance(transform_result, (dict, list)):
+            raise ADTDataProcessingError(
+                f"Dataset '{dataset_name}' has final_format 'csv' but its transform produced a "
+                f"{type(transform_result).__name__}, which is not currently supported."
+            )
+        return load.df_to_csv(
+            df=transform_result, staging_path=staging_path, filename=filename
+        )
+
+    # final_format is "json": process_dataset checks SUPPORTED_FINAL_FORMATS before this.
+    if isinstance(transform_result, dict):
+        return load.dict_to_json(
+            data_as_dict=transform_result, staging_path=staging_path, filename=filename
+        )
+    if isinstance(transform_result, list):
+        return load.list_to_json(
+            data_as_list=transform_result, staging_path=staging_path, filename=filename
+        )
+    return load.df_to_json(
+        data_as_df=transform_result, staging_path=staging_path, filename=filename
+    )
+
+
 @log_time(func_name="process_dataset", logger=logger)
 def process_dataset(
     dataset_obj: dict,
@@ -312,36 +363,13 @@ def process_dataset(
             data=transform_result, column_map=dataset_obj[dataset_name]["agora_rename"]
         )
 
-    output_filename = dataset_name + "." + final_format
-    if isinstance(transform_result, (dict, list)) and final_format == "csv":
-        raise ADTDataProcessingError(
-            f"Dataset '{dataset_name}' has final_format 'csv' but its transform produced a "
-            f"{type(transform_result).__name__}, which is not currently supported."
-        )
-    elif isinstance(transform_result, dict):
-        output_path = load.dict_to_json(
-            data_as_dict=transform_result,
-            staging_path=staging_path,
-            filename=output_filename,
-        )
-    elif isinstance(transform_result, list):
-        output_path = load.list_to_json(
-            data_as_list=transform_result,
-            staging_path=staging_path,
-            filename=output_filename,
-        )
-    elif final_format == "csv":
-        output_path = load.df_to_csv(
-            df=transform_result,
-            staging_path=staging_path,
-            filename=output_filename,
-        )
-    else:
-        output_path = load.df_to_json(
-            data_as_df=transform_result,
-            staging_path=staging_path,
-            filename=output_filename,
-        )
+    output_path = _write_output(
+        transform_result=transform_result,
+        final_format=final_format,
+        staging_path=staging_path,
+        filename=dataset_name + "." + final_format,
+        dataset_name=dataset_name,
+    )
 
     gx_enabled = dataset_obj[dataset_name].get("gx_enabled", False) and not skip_gx
 
