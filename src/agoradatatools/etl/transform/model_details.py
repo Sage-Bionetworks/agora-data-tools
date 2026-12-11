@@ -164,7 +164,7 @@ def transform_model_details(
     # Normalize display labels by removing " (UCI)" suffix, if it exists in the label.
     genotype_label_map_df["display_label"] = genotype_label_map_df[
         "display_label"
-    ].str.replace(r" \(UCI\)", "", regex=True)
+    ].str.replace(" (UCI)", "")
     model_to_group = build_model_to_model_group_lookup(genotype_label_map_df)
     order_by_group = {
         model_group: determine_result_order(group_df)
