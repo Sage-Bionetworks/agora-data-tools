@@ -199,10 +199,10 @@ def transform_model_details(
         model_biomarkers = [x for x in grouped_biomarkers if x["name"] == model_name]
         model_pathology = [x for x in grouped_pathology if x["name"] == model_name]
 
-        # Check that all referenced genotypes for the model's biomarkers/pathology entries exist in
-        # the genotype label map (covering data shared across models in the same group), then add
-        # result_order onto every biomarkers/pathology entry. Raise an error if any genotypes are
-        # missing in the map or if result_order would be empty.
+        # Check that all referenced genotypes for the model's biomarkers/pathology entries
+        # exist in the genotype label map (covering data shared across models in the same
+        # group), then add result_order onto every biomarkers/pathology entry. Raise an
+        # error if any genotypes are missing in the map or if result_order would be empty.
         genotypes_to_check = {
             record["genotype"]
             for entry in model_biomarkers + model_pathology
@@ -211,7 +211,8 @@ def transform_model_details(
         }
         genotypes_in_label_map = set(
             genotype_label_map_df.loc[
-                genotype_label_map_df["model_group"] == model_to_group.get(model_name, model_name),
+                genotype_label_map_df["model_group"]
+                == model_to_group.get(model_name, model_name),
                 "display_label",
             ]
         )
