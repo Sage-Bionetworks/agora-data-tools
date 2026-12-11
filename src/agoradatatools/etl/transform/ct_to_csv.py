@@ -46,7 +46,7 @@ Required Inputs:
     - <dataset>: Exactly one CT dataset
 """
 
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import pandas as pd
 
@@ -98,8 +98,8 @@ def _split_datasets(
 def _matching_ui_config_entries(
     ui_config_df: pd.DataFrame,
     ui_config_page: str,
-    ui_config_dropdown: Optional[str],
-) -> List[Dict[str, Any]]:
+    ui_config_dropdown: str | None,
+) -> list[dict[str, Any]]:
     """Returns every ui_config page entry matching (ui_config_page, ui_config_dropdown).
 
     A page with dynamic (e.g. `heat_map`) columns is typically declared as several entries (e.g. one
@@ -115,7 +115,7 @@ def _matching_ui_config_entries(
             or only a single dropdowns[0] value.
 
     Returns:
-        List[Dict[str, Any]]: Every matching entry, in their original order.
+        list[dict[str, Any]]: Every matching entry, in their original order.
 
     Raises:
         ValueError: If no ui_config entry matches (page, ui_config_dropdown).
@@ -152,8 +152,8 @@ def _matching_ui_config_entries(
 
 
 def _get_exported_columns(
-    ui_config_entries: List[Dict[str, Any]],
-) -> Dict[str, Dict[str, Any]]:
+    ui_config_entries: list[dict[str, Any]],
+) -> dict[str, dict[str, Any]]:
     """Returns every exported column declared across all matching ui_config entries.
 
     This is the single source of truth for "is this column exported, and what type is it" during
@@ -177,11 +177,11 @@ def _get_exported_columns(
             `_matching_ui_config_entries`.
 
     Returns:
-        Dict[str, Dict[str, Any]]: Maps each exported column's standardized `data_key` to its
+        dict[str, dict[str, Any]]: Maps each exported column's standardized `data_key` to its
         column definition (which still holds the original `data_key`). If a key is declared
         differently across entries, the first declaration encountered wins.
     """
-    exported_columns: Dict[str, Dict[str, Any]] = {}
+    exported_columns: dict[str, dict[str, Any]] = {}
     for entry in ui_config_entries:
         for col in entry.get("columns", []):
             if col.get("is_exported"):
@@ -492,14 +492,14 @@ def _explode_rows(
 
 
 def transform_ct_to_csv(
-    datasets: Dict[str, pd.DataFrame],
+    datasets: dict[str, pd.DataFrame],
     ui_config_page: str,
-    ui_config_dropdown: Optional[str] = None,
-    explode_fields: Optional[List[str]] = None,
-    export_link_text_fields: Optional[List[str]] = None,
+    ui_config_dropdown: str | None = None,
+    explode_fields: list[str] | None = None,
+    export_link_text_fields: list[str] | None = None,
     link_internal_base_url: str = "",
-    explode_column_name: Optional[str] = None,
-    required_input: Dict[str, List[str]] = REQUIRED_INPUT,
+    explode_column_name: str | None = None,
+    required_input: dict[str, list[str]] = REQUIRED_INPUT,
 ) -> pd.DataFrame:
     """Reshapes a CT dataset's JSON output into its CSV export shape, driven by ui_config.
 
@@ -561,7 +561,7 @@ def transform_ct_to_csv(
         ValueError: If `ui_config` is missing its `page`, `dropdowns`, or `columns` column
         ValueError: If no ui_config entry matches (`ui_config_page`, `ui_config_dropdown`)
         ValueError: If `ui_config_dropdown` is None but the page has entries with different dropdowns
-        ValueError: If a `export_link_text_fields` entry isn't a `link_internal`/`link_external` column on the matched ui_config
+        ValueError: If an `export_link_text_fields` entry isn't a `link_internal`/`link_external` column on the matched ui_config
         ValueError: If the matched ui_config has a `link_internal` column that exports `link_url` but no `link_internal_base_url` was configured
         ValueError: If the matched ui_config has a column to explode but `explode_fields` is empty
         ValueError: If a record has a dict value for an exported column with a type that's neither a link nor in `_EXPLODE_TYPES`
