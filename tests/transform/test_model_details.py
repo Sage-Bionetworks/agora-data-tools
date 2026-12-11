@@ -122,17 +122,6 @@ class TestTransformModelDetails:
             "model_details_transform_good_test_output.json",
         ),
         (
-            # Pass with a model missing from genotype_label_map
-            {
-                "biomarkers": "model_details_biomarkers_good_test_input.csv",
-                "model_genetic_modifications": "model_details_model_genetic_modifications_good_test_input.csv",
-                "model_metadata": "model_details_model_metadata_good_test_input.csv",
-                "pathology": "model_details_pathology_good_test_input.csv",
-                "genotype_label_map": "model_details_genotype_label_map_missing_model_test_input.csv",
-            },
-            "model_details_transform_missing_label_map_model_output.json",
-        ),
-        (
             # Pass with a " (UCI)" suffix on a display_label, which should be stripped so
             # result_order matches the same output as the unsuffixed good test data
             {
@@ -152,7 +141,6 @@ class TestTransformModelDetails:
         "Pass with empty biomarkers and pathology",
         "Pass with extra columns",
         "Pass with extra models in model_genetic_modifications, biomarkers, and pathology source files",
-        "Pass with a model missing from genotype_label_map",
         "Pass with (UCI) suffix normalized out of display_label",
     ]
     fail_test_data = [

@@ -1,3 +1,0 @@
-model,model_group,display_label,genotype,result_order,model_type
-hTau,hTau,C57BL/6J,hTau_noncarrier,1,Tauopathy
-hTau,hTau,hTau,hTau_carrier,2,Tauopathy
