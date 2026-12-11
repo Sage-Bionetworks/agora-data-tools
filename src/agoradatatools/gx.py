@@ -196,6 +196,24 @@ class GreatExpectationsRunner:
             df[column] = df[column].apply(json.dumps)
         return df
 
+    @staticmethod
+    def read_csv_dataset(dataset_path: str) -> pd.DataFrame:
+        """Reads a CSV dataset for validation, treating only empty fields as null.
+
+        By default, pandas also reads strings like "NA", "None", and "null" as NaN, which would
+        make not-null expectations fail on real values. Only empty fields are read as null
+        here, so a missing value is still null (GX counts NaN as null) and any other string
+        is kept as written. CSV can't distinguish an empty string from a missing value, since
+        df_to_csv writes both as an empty field, so both are read as null.
+
+        Args:
+            dataset_path (str): Path to the CSV dataset
+
+        Returns:
+            pd.DataFrame: The dataset, with empty fields as NaN
+        """
+        return pd.read_csv(dataset_path, keep_default_na=False, na_values=[""])
+
     def set_warnings_and_failures(self, checkpoint_result: CheckpointResult) -> None:
         """Sets class attributes for warnings and failures given a CheckpointResult
 
@@ -285,7 +303,7 @@ class GreatExpectationsRunner:
         if self.dataset_path.endswith(".csv"):
             # CSV output has no nested structures to flatten; list values are converted to
             # comma-joined strings by df_to_csv, so nested_columns handling isn't required.
-            gx_df = pd.read_csv(self.dataset_path)
+            gx_df = self.read_csv_dataset(self.dataset_path)
         else:
             # Do not infer dtype from fields like strings that have numbers in them. The .replace is
             # necessary because without dtype inference, all JSON nulls are read in as pd.NA, which

@@ -9,6 +9,7 @@ import pandas as pd
 from agoradatatools.reporter import DatasetReport
 
 import pytest
+from great_expectations import get_context
 from great_expectations.checkpoint.types.checkpoint_result import CheckpointResult
 from great_expectations.checkpoint import Checkpoint
 from great_expectations.data_context import FileDataContext
@@ -19,6 +20,7 @@ from synapseclient import Synapse
 from synapseclient.models import Activity, UsedURL
 
 from agoradatatools import gx
+from agoradatatools.etl.load import df_to_csv
 from agoradatatools.gx import GreatExpectationsRunner
 
 
@@ -190,6 +192,49 @@ class TestGreatExpectationsRunner:
         df = pd.DataFrame({"a": [[1, 2, 3]], "b": [[4, 5, 6]]})
         result = self.good_runner.convert_nested_columns_to_json(df, [])
         pd.testing.assert_frame_equal(result, df)
+
+    def test_read_csv_dataset_reads_only_empty_fields_as_null(self, tmp_path):
+        """Only empty fields are read as null; strings like "NA" and "None" are kept."""
+        # GIVEN a CSV written by df_to_csv with a missing value, an empty string,
+        # NA-like strings, and numbers
+        csv_path = df_to_csv(
+            pd.DataFrame(
+                {
+                    "missing": ["A", None],
+                    "empty_string": ["A", ""],
+                    "na_like": ["NA", "None"],
+                    "number": [1.5, 2.5],
+                }
+            ),
+            str(tmp_path),
+            "dataset.csv",
+        )
+        # WHEN the CSV is read for validation
+        df = GreatExpectationsRunner.read_csv_dataset(csv_path)
+        # THEN the missing value and the empty string are both read as null
+        assert df["missing"].isna().tolist() == [False, True]
+        assert df["empty_string"].isna().tolist() == [False, True]
+        # AND the NA-like strings are kept as written
+        assert df["na_like"].tolist() == ["NA", "None"]
+        # AND numbers are still read as numbers
+        assert df["number"].tolist() == [1.5, 2.5]
+
+    def test_read_csv_dataset_missing_values_fail_not_null_expectations(self, tmp_path):
+        """A not-null expectation fails on a missing CSV value and passes on "NA"."""
+        # GIVEN a CSV written by df_to_csv with a missing value and an "NA" string
+        csv_path = df_to_csv(
+            pd.DataFrame({"missing": ["A", None], "na_like": ["NA", "None"]}),
+            str(tmp_path),
+            "dataset.csv",
+        )
+        # WHEN the CSV is read for validation and checked with GX
+        validator = get_context(mode="ephemeral").sources.pandas_default.read_dataframe(
+            GreatExpectationsRunner.read_csv_dataset(csv_path)
+        )
+        # THEN the missing value fails the not-null expectation
+        assert not validator.expect_column_values_to_not_be_null("missing").success
+        # AND the NA-like strings pass it
+        assert validator.expect_column_values_to_not_be_null("na_like").success
 
     def test_generate_message_returns_formatted_strings_as_expected(self):
         result_dict = {
@@ -369,7 +414,9 @@ class TestGreatExpectationsRunner:
             self.good_runner.nested_columns = ["a"]
             self.good_runner.run()
             patch_check_if_expectation_suite_exists.assert_called_once()
-            patch_read_csv.assert_called_once_with(self.good_runner.dataset_path)
+            patch_read_csv.assert_called_once_with(
+                self.good_runner.dataset_path, keep_default_na=False, na_values=[""]
+            )
             patch_read_json.assert_not_called()
             patch_convert_nested_columns_to_json.assert_not_called()
             patch_checkpoint_run.assert_called_once()
