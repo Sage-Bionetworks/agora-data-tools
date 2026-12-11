@@ -210,7 +210,7 @@ def transform_model_details(
         }
         genotypes_in_label_map = set(
             genotype_label_map_df.loc[
-                genotype_label_map_df["model"] == model_name, "genotype"
+                genotype_label_map_df["model"] == model_name, "display_label"
             ]
         )
         validate_references_exist(

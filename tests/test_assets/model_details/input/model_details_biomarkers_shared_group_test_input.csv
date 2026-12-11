@@ -1,3 +1,3 @@
 individual_id,name,evidence_type,value,units,age,tissue,sex,genotype
-mouse20,LOAD2,Amyloid beta,11.0,pg/ml,6,Cortex,Female,LOAD2_carrier
-mouse21,LOAD3,Amyloid beta,13.0,pg/ml,6,Cortex,Male,LOAD3_carrier
+mouse20,LOAD2,Amyloid beta,11.0,pg/ml,6,Cortex,Female,LOAD2
+mouse21,LOAD3,Amyloid beta,13.0,pg/ml,6,Cortex,Male,LOAD3
