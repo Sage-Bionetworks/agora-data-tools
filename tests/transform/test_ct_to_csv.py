@@ -13,9 +13,7 @@ class TestFlattenLinkField:
         assert (
             ct_to_csv.flatten_link_field(
                 value=None,
-                ui_config_link_url=None,
-                ui_config_link_text=None,
-                ui_config_type="link_internal",
+                link_col={"type": "link_internal"},
                 expansion_prefix="https://example.org/",
             )
             is None
@@ -24,9 +22,10 @@ class TestFlattenLinkField:
     def test_ui_config_link_url_used_when_no_row_link_url(self):
         result = ct_to_csv.flatten_link_field(
             value=None,
-            ui_config_link_url="https://adknowledgeportal.synapse.org/...?Study=syn123/ui_config",
-            ui_config_link_text=None,
-            ui_config_type="link_external",
+            link_col={
+                "type": "link_external",
+                "link_url": "https://adknowledgeportal.synapse.org/...?Study=syn123/ui_config",
+            },
             expansion_prefix="https://example.org/",
         )
         assert (
@@ -36,9 +35,10 @@ class TestFlattenLinkField:
     def test_row_link_url_overrides_ui_config_link_url_when_both_present(self):
         result = ct_to_csv.flatten_link_field(
             value={"link_url": "https://adknowledgeportal.synapse.org/row"},
-            ui_config_link_url="https://adknowledgeportal.synapse.org/ui_config",
-            ui_config_link_text=None,
-            ui_config_type="link_external",
+            link_col={
+                "type": "link_external",
+                "link_url": "https://adknowledgeportal.synapse.org/ui_config",
+            },
             expansion_prefix="https://example.org/",
         )
         assert result == "https://adknowledgeportal.synapse.org/row"
@@ -46,9 +46,10 @@ class TestFlattenLinkField:
     def test_link_internal_expands_row_link_url_with_prefix(self):
         result = ct_to_csv.flatten_link_field(
             value={"link_url": "models/LOAD2/pathology/row"},
-            ui_config_link_url="models/LOAD2/pathology/ui_config",
-            ui_config_link_text=None,
-            ui_config_type="link_internal",
+            link_col={
+                "type": "link_internal",
+                "link_url": "models/LOAD2/pathology/ui_config",
+            },
             expansion_prefix="https://example.org/",
         )
         assert result == "https://example.org/models/LOAD2/pathology/row"
@@ -56,9 +57,10 @@ class TestFlattenLinkField:
     def test_link_internal_expands_ui_config_link_url_with_prefix(self):
         result = ct_to_csv.flatten_link_field(
             value=None,
-            ui_config_link_url="models/LOAD2/pathology/ui_config",
-            ui_config_link_text=None,
-            ui_config_type="link_internal",
+            link_col={
+                "type": "link_internal",
+                "link_url": "models/LOAD2/pathology/ui_config",
+            },
             expansion_prefix="https://example.org/",
         )
         assert result == "https://example.org/models/LOAD2/pathology/ui_config"
@@ -68,9 +70,7 @@ class TestFlattenLinkField:
             value={
                 "link_url": "https://adknowledgeportal.synapse.org/Explore/Studies_row"
             },
-            ui_config_link_url=None,
-            ui_config_link_text=None,
-            ui_config_type="link_external",
+            link_col={"type": "link_external"},
         )
         assert result == "https://adknowledgeportal.synapse.org/Explore/Studies_row"
 
@@ -79,9 +79,7 @@ class TestFlattenLinkField:
     ):
         result = ct_to_csv.flatten_link_field(
             value={"link_url": "models/LOAD2/row"},
-            ui_config_link_url=None,
-            ui_config_link_text=None,
-            ui_config_type="link_internal",
+            link_col={"type": "link_internal"},
             expansion_prefix="https://example.org/",
             force_link_text=True,
         )
@@ -90,9 +88,11 @@ class TestFlattenLinkField:
     def test_force_link_text_returns_row_link_text(self):
         result = ct_to_csv.flatten_link_field(
             value={"link_url": "models/LOAD2/row", "link_text": "LOAD2_row_text"},
-            ui_config_link_url="models/LOAD2/ui_config",
-            ui_config_link_text="LOAD2_ui_config_text",
-            ui_config_type="link_internal",
+            link_col={
+                "type": "link_internal",
+                "link_url": "models/LOAD2/ui_config",
+                "link_text": "LOAD2_ui_config_text",
+            },
             expansion_prefix="https://example.org/",
             force_link_text=True,
         )
@@ -101,13 +101,321 @@ class TestFlattenLinkField:
     def test_force_link_text_returns_ui_config_link_text_when_no_row_link_text(self):
         result = ct_to_csv.flatten_link_field(
             value={"link_url": "models/LOAD2/row"},
-            ui_config_link_url="models/LOAD2/ui_config",
-            ui_config_link_text="LOAD2_ui_config_text",
-            ui_config_type="link_external",
+            link_col={
+                "type": "link_external",
+                "link_url": "models/LOAD2/ui_config",
+                "link_text": "LOAD2_ui_config_text",
+            },
             expansion_prefix="https://example.org/",
             force_link_text=True,
         )
         assert result == "LOAD2_ui_config_text"
+
+
+class TestCheckLinkParams:
+    LINK_COLUMNS = {
+        "name": {"data_key": "name", "type": "link_internal", "is_exported": True},
+        "biomarkers": {
+            "data_key": "biomarkers",
+            "type": "link_internal",
+            "is_exported": True,
+        },
+        "jax_link": {
+            "data_key": "jax_link",
+            "type": "link_external",
+            "is_exported": True,
+        },
+    }
+
+    def _check(self, link_columns, link_text_fields=(), expansion_prefix=""):
+        ct_to_csv._check_link_params(
+            link_columns=link_columns,
+            link_text_fields=set(link_text_fields),
+            expansion_prefix=expansion_prefix,
+            ui_config_page="Example",
+            ui_config_dropdown=None,
+        )
+
+    def test_valid_params_do_not_raise(self):
+        """Test that link parameters that fit the link columns pass the check."""
+        # GIVEN two link_internal columns and one link_external column
+        # WHEN one link_internal column is in link_text_fields and expansion_prefix is set
+        # THEN no error is raised
+        self._check(
+            self.LINK_COLUMNS,
+            link_text_fields=["name"],
+            expansion_prefix="https://example.org/",
+        )
+
+    def test_no_link_columns_and_no_params_do_not_raise(self):
+        """Test that a page with no link columns needs no link parameters."""
+        # GIVEN no link columns
+        # WHEN neither link_text_fields nor expansion_prefix is set
+        # THEN no error is raised
+        self._check({})
+
+    def test_unknown_link_text_fields_raise_and_list_every_unknown_field(self):
+        """Test that link_text_fields entries that aren't link columns raise, listing them all."""
+        # GIVEN the link columns name, biomarkers and jax_link
+        # WHEN link_text_fields has two names that aren't link columns
+        with pytest.raises(ValueError, match="not link_internal or link_external") as e:
+            self._check(
+                self.LINK_COLUMNS,
+                link_text_fields=["name", "not_a_column", "also_not_a_column"],
+                expansion_prefix="https://example.org/",
+            )
+        # THEN the error lists both unknown names
+        assert "['also_not_a_column', 'not_a_column']" in str(e.value)
+        # AND it lists the available link columns
+        assert "Available link columns: ['biomarkers', 'jax_link', 'name']" in str(
+            e.value
+        )
+
+    def test_link_internal_url_without_expansion_prefix_raises_and_lists_columns(self):
+        """Test that a link_internal column exported as a URL requires expansion_prefix."""
+        # GIVEN two link_internal columns, name and biomarkers
+        # WHEN only name is in link_text_fields and expansion_prefix isn't set
+        with pytest.raises(ValueError, match="no expansion_prefix was configured") as e:
+            self._check(self.LINK_COLUMNS, link_text_fields=["name"])
+        # THEN the error lists only biomarkers, the column still exported as a URL
+        assert "['biomarkers']" in str(e.value)
+
+    def test_link_internal_columns_all_in_link_text_fields_do_not_need_prefix(self):
+        """Test that link_internal columns exported as text don't require expansion_prefix."""
+        # GIVEN two link_internal columns, name and biomarkers
+        # WHEN both are in link_text_fields and expansion_prefix isn't set
+        # THEN no error is raised
+        self._check(self.LINK_COLUMNS, link_text_fields=["name", "biomarkers"])
+
+    def test_link_external_column_does_not_need_prefix(self):
+        """Test that a link_external column doesn't require expansion_prefix."""
+        # GIVEN only a link_external column
+        # WHEN expansion_prefix isn't set
+        # THEN no error is raised
+        self._check({"jax_link": self.LINK_COLUMNS["jax_link"]})
+
+    def test_unknown_link_text_fields_are_reported_before_missing_prefix(self):
+        """Test that the unknown link_text_fields error is raised before the prefix error."""
+        # GIVEN link_internal columns that would also need expansion_prefix
+        # WHEN link_text_fields has an unknown name and expansion_prefix isn't set
+        # THEN the unknown link_text_fields error is the one raised
+        with pytest.raises(ValueError, match="not_a_column"):
+            self._check(self.LINK_COLUMNS, link_text_fields=["not_a_column"])
+
+
+class TestSplitDatasets:
+    REQUIRED_INPUT = {"ui_config": ["page", "dropdowns", "columns"]}
+    UI_CONFIG = pd.DataFrame([{"page": "Example", "dropdowns": [], "columns": []}])
+
+    def test_returns_ui_config_and_source(self):
+        """Test that the inputs are split into ui_config and the source dataset."""
+        # GIVEN ui_config and one source dataset, with the source listed first
+        source = pd.DataFrame([{"name": "Model A"}])
+        # WHEN _split_datasets is called
+        ui_config_df, source_df = ct_to_csv._split_datasets(
+            {"source": source, "ui_config": self.UI_CONFIG}, self.REQUIRED_INPUT
+        )
+        # THEN ui_config is returned first
+        assert ui_config_df is self.UI_CONFIG
+        # AND the source dataset second
+        assert source_df is source
+
+    @pytest.mark.parametrize(
+        "names",
+        [["ui_config"], ["source", "other"], ["ui_config", "source", "other"]],
+    )
+    def test_wrong_datasets_raise(self, names):
+        """Test that inputs other than ui_config plus exactly one dataset raise."""
+        # GIVEN only ui_config, no ui_config, or ui_config plus two datasets
+        datasets = {name: self.UI_CONFIG for name in names}
+        # WHEN _split_datasets is called
+        # THEN it raises a ValueError
+        with pytest.raises(ValueError, match="requires exactly two datasets"):
+            ct_to_csv._split_datasets(datasets, self.REQUIRED_INPUT)
+
+
+class TestCheckExplodeParams:
+    HEAT_MAP_COLUMNS = {
+        "name": {"data_key": "name", "type": "primary", "is_exported": True},
+        "ifg": {"data_key": "IFG", "type": "heat_map", "is_exported": True},
+    }
+    PLAIN_COLUMNS = {
+        "name": {"data_key": "name", "type": "primary", "is_exported": True},
+    }
+
+    def _check(self, exported_columns, explode_fields, explode_column_name=None):
+        return ct_to_csv._check_explode_params(
+            exported_columns=exported_columns,
+            explode_fields=explode_fields,
+            explode_column_name=explode_column_name,
+            ui_config_page="Example",
+            ui_config_dropdown=None,
+        )
+
+    def test_heat_map_without_explode_fields_raises(self):
+        """Test that an exported heat_map column requires explode_fields."""
+        # GIVEN an exported heat_map column
+        # WHEN explode_fields is empty
+        # THEN it raises a ValueError
+        with pytest.raises(ValueError, match="no explode_fields were configured"):
+            self._check(self.HEAT_MAP_COLUMNS, explode_fields=[])
+
+    def test_default_explode_column_name_is_the_type(self):
+        """Test that explode_column_name defaults to the exploded column's type."""
+        # GIVEN an exported heat_map column
+        # WHEN explode_column_name isn't set
+        result = self._check(self.HEAT_MAP_COLUMNS, ["log2_fc"])
+        # THEN the returned name is the type, "heat_map"
+        assert result == "heat_map"
+
+    def test_configured_explode_column_name_is_kept(self):
+        """Test that a configured explode_column_name is returned unchanged."""
+        # GIVEN an exported heat_map column
+        # WHEN explode_column_name is set to "heatmap"
+        result = self._check(self.HEAT_MAP_COLUMNS, ["log2_fc"], "heatmap")
+        # THEN "heatmap" is returned
+        assert result == "heatmap"
+
+    def test_no_heat_map_columns_need_no_explode_fields(self):
+        """Test that a page without heat_map columns needs no explode parameters."""
+        # GIVEN no exported heat_map columns
+        # WHEN explode_fields is empty and explode_column_name isn't set
+        result = self._check(self.PLAIN_COLUMNS, explode_fields=[])
+        # THEN no error is raised and no explode column name is returned
+        assert result is None
+
+
+class TestOutputColumns:
+    def test_heat_map_columns_collapse_into_one_block_in_place(self):
+        """Test that heat_map columns become one block where the first one was."""
+        # GIVEN an entry with name, two heat_map columns, Sex, and an unexported column
+        entry = {
+            "columns": [
+                {"data_key": "name", "type": "primary", "is_exported": True},
+                {"data_key": "IFG", "type": "heat_map", "is_exported": True},
+                {"data_key": "PHG", "type": "heat_map", "is_exported": True},
+                {"data_key": "Sex", "type": "text", "is_exported": True},
+                {"data_key": "notes", "type": "text", "is_exported": False},
+            ]
+        }
+        # WHEN _output_columns is called
+        result = ct_to_csv._output_columns(
+            [entry],
+            ct_to_csv._get_exported_columns([entry]),
+            explode_column_name="heatmap",
+            explode_fields=["correlation", "adj_p_val"],
+        )
+        # THEN IFG and PHG are replaced by one heatmap block, in IFG's position
+        # AND Sex is standardized and stays after the block
+        # AND the unexported column is left out
+        assert result == ["name", "heatmap", "correlation", "adj_p_val", "sex"]
+
+    def test_order_comes_from_first_entry_with_a_heat_map_column(self):
+        """Test that the column order comes from the first entry with a heat_map column."""
+        # GIVEN a first entry without heat_map columns, ordered sex, name
+        no_heat_map = {
+            "columns": [
+                {"data_key": "sex", "type": "text", "is_exported": True},
+                {"data_key": "name", "type": "primary", "is_exported": True},
+            ]
+        }
+        # AND a second entry with a heat_map column, ordered name, IFG, sex
+        with_heat_map = {
+            "columns": [
+                {"data_key": "name", "type": "primary", "is_exported": True},
+                {"data_key": "IFG", "type": "heat_map", "is_exported": True},
+                {"data_key": "sex", "type": "text", "is_exported": True},
+            ]
+        }
+        entries = [no_heat_map, with_heat_map]
+        # WHEN _output_columns is called
+        result = ct_to_csv._output_columns(
+            entries,
+            ct_to_csv._get_exported_columns(entries),
+            explode_column_name="heat_map",
+            explode_fields=["log2_fc"],
+        )
+        # THEN the columns follow the second entry's order
+        assert result == ["name", "heat_map", "log2_fc", "sex"]
+
+
+class TestSplitRecord:
+    EXPORTED_COLUMNS = {
+        "name": {"data_key": "name", "type": "primary", "is_exported": True},
+        "details": {
+            "data_key": "details",
+            "type": "link_internal",
+            "is_exported": True,
+        },
+        "4_months": {"data_key": "4 months", "type": "heat_map", "is_exported": True},
+        "ifg": {"data_key": "IFG", "type": "heat_map", "is_exported": True},
+    }
+
+    def test_sorts_plain_values_and_heat_map_cells(self):
+        """Test that a record is sorted into plain values and heat_map cells."""
+        # GIVEN a record with a plain column, an unexported column, a link column,
+        # a heat_map cell, and a heat_map column with no measurement
+        record = {
+            "name": "Model A",
+            "internal_id": "a-001",
+            "details": {"link_url": "models/model-a"},
+            "4_months": {"log2_fc": -1.2},
+            "ifg": None,
+        }
+        # WHEN _split_record is called
+        fixed_values, cells = ct_to_csv._split_record(record, self.EXPORTED_COLUMNS)
+        # THEN only the plain column is in fixed_values; the unexported and link columns
+        # are skipped
+        assert fixed_values == {"name": "Model A"}
+        # AND only the measured heat_map cell is kept, labeled with its original data_key
+        assert cells == [("4 months", {"log2_fc": -1.2})]
+
+    def test_dict_in_plain_column_raises(self):
+        """Test that a dict value in a plain column raises."""
+        # GIVEN name, a primary (plain) column
+        # WHEN the record has a dict value for name
+        # THEN it raises a ValueError
+        with pytest.raises(ValueError, match="has a dict value"):
+            ct_to_csv._split_record({"name": {"oops": 1}}, self.EXPORTED_COLUMNS)
+
+
+class TestExplodeRows:
+    def test_no_cells_gives_one_row(self):
+        """Test that a record with no heat_map cells becomes one row."""
+        # GIVEN a record's plain values and no heat_map cells
+        # WHEN _explode_rows is called
+        rows = ct_to_csv._explode_rows({"name": "Model A"}, [], None, [])
+        # THEN one row of the plain values is returned
+        assert rows == [{"name": "Model A"}]
+
+    def test_one_row_per_cell_with_explode_fields(self):
+        """Test that each heat_map cell becomes its own row with the explode_fields values."""
+        # GIVEN a record's plain values and two heat_map cells
+        fixed_values = {"name": "Model A"}
+        cells = [
+            ("IFG", {"log2_fc": 0.5, "adj_p_val": 0.01, "extra": "ignored"}),
+            ("4 months", {"log2_fc": -1.2}),
+        ]
+        # WHEN _explode_rows is called with explode_fields log2_fc and adj_p_val
+        rows = ct_to_csv._explode_rows(
+            fixed_values,
+            cells,
+            explode_column_name="heatmap",
+            explode_fields=["log2_fc", "adj_p_val"],
+        )
+        # THEN there is one row per cell, with its label and only the explode_fields
+        # AND a field missing from a cell is None
+        assert rows == [
+            {"name": "Model A", "heatmap": "IFG", "log2_fc": 0.5, "adj_p_val": 0.01},
+            {
+                "name": "Model A",
+                "heatmap": "4 months",
+                "log2_fc": -1.2,
+                "adj_p_val": None,
+            },
+        ]
+        # AND fixed_values itself is unchanged, since each row is a copy
+        assert fixed_values == {"name": "Model A"}
 
 
 class TestTransformCtToCsv:
