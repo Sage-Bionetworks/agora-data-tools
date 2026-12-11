@@ -95,13 +95,13 @@
         ],
         "data": [
           {
-            "genotype": "transgenic",
+            "genotype": "3xTg-AD_carrier",
             "sex": "Female",
             "individual_id": "mouse1",
             "value": 10.5
           },
           {
-            "genotype": "transgenic",
+            "genotype": "3xTg-AD_carrier",
             "sex": "Male",
             "individual_id": "mouse2",
             "value": 12.3
@@ -121,7 +121,7 @@
         ],
         "data": [
           {
-            "genotype": "transgenic",
+            "genotype": "3xTg-AD_carrier",
             "sex": "Female",
             "individual_id": "mouse3",
             "value": 15.7
@@ -193,7 +193,7 @@
         ],
         "data": [
           {
-            "genotype": "transgenic",
+            "genotype": "3xTg-AD_carrier",
             "sex": "Male",
             "individual_id": "mouse4",
             "value": 8.2
@@ -213,7 +213,7 @@
         ],
         "data": [
           {
-            "genotype": "transgenic",
+            "genotype": "3xTg-AD_carrier",
             "sex": "Female",
             "individual_id": "mouse5",
             "value": 9.1
@@ -313,7 +313,7 @@
         ],
         "data": [
           {
-            "genotype": "transgenic",
+            "genotype": "3xTg-AD_carrier",
             "sex": "Female",
             "individual_id": "mouse3",
             "value": 3.2
@@ -333,13 +333,13 @@
         ],
         "data": [
           {
-            "genotype": "transgenic",
+            "genotype": "3xTg-AD_carrier",
             "sex": "Female",
             "individual_id": "mouse1",
             "value": 5.3
           },
           {
-            "genotype": "transgenic",
+            "genotype": "3xTg-AD_carrier",
             "sex": "Male",
             "individual_id": "mouse2",
             "value": 6.1
@@ -463,7 +463,7 @@
         ],
         "data": [
           {
-            "genotype": "transgenic",
+            "genotype": "3xTg-AD_carrier",
             "sex": "Female",
             "individual_id": "mouse5",
             "value": 2.5
@@ -483,7 +483,7 @@
         ],
         "data": [
           {
-            "genotype": "transgenic",
+            "genotype": "3xTg-AD_carrier",
             "sex": "Male",
             "individual_id": "mouse4",
             "value": 4.8
@@ -633,13 +633,13 @@
         ],
         "data": [
           {
-            "genotype": "transgenic",
+            "genotype": "hTau_carrier",
             "sex": "Male",
             "individual_id": "mouse6",
             "value": 22.4
           },
           {
-            "genotype": "transgenic",
+            "genotype": "hTau_carrier",
             "sex": "Female",
             "individual_id": "mouse7",
             "value": 24.8
@@ -685,7 +685,7 @@
         ],
         "data": [
           {
-            "genotype": "transgenic",
+            "genotype": "hTau_carrier",
             "sex": "Male",
             "individual_id": "mouse8",
             "value": 18.3
@@ -759,13 +759,13 @@
         ],
         "data": [
           {
-            "genotype": "transgenic",
+            "genotype": "hTau_carrier",
             "sex": "Male",
             "individual_id": "mouse6",
             "value": 7.2
           },
           {
-            "genotype": "transgenic",
+            "genotype": "hTau_carrier",
             "sex": "Female",
             "individual_id": "mouse7",
             "value": 8.1
@@ -811,7 +811,7 @@
         ],
         "data": [
           {
-            "genotype": "transgenic",
+            "genotype": "hTau_carrier",
             "sex": "Male",
             "individual_id": "mouse8",
             "value": 4.6
