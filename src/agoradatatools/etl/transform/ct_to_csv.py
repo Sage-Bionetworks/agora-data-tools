@@ -6,7 +6,7 @@ Transform parameters:
   The `page` value of the corresponding `ui_config` object(s)
 - ui_config_dropdown (required if ui_config.dropdowns[0] is populated with >1 value for the specified ui_config_page)
   The `dropdowns[0]` value of the corresponding `ui_config` object(s)
-- expansion_prefix (required if link_internal columns export a link_url)
+- link_internal_base_url (required if link_internal columns export a link_url)
   The base URL to prepend to internal URL fragments
 - export_link_text_fields (optional)
   A list of standardized link column names to export with link_text instead of link_url values
@@ -25,7 +25,7 @@ with any row-level values. The row-level values take precedence if both are popu
 
 By default, the resolved `link_url` value is exported. Columns with the `link_external` type are
 exported as-is, while columns with the `link_internal` type are prepended with the value of the
-`expansion_prefix` transform parameter to produce absolute, rather than relative, URLs.
+`link_internal_base_url` transform parameter to produce absolute, rather than relative, URLs.
 
 To export the resolved `link_text` instead of the resolved `link_url` for any link column, list that column's
 name in the `export_link_text_fields` transform parameter.
@@ -194,7 +194,7 @@ def _get_exported_columns(
 def _check_link_params(
     link_columns: dict[str, dict[str, Any]],
     export_link_text_fields: set[str],
-    expansion_prefix: str,
+    link_internal_base_url: str,
     ui_config_page: str,
     ui_config_dropdown: str | None,
 ) -> None:
@@ -204,14 +204,14 @@ def _check_link_params(
         link_columns: The exported link_internal/link_external columns, keyed by standardized
             data_key.
         export_link_text_fields: Standardized names of the link columns to export as link_text.
-        expansion_prefix: The base URL prepended to link_internal URLs.
+        link_internal_base_url: The base URL prepended to link_internal URLs.
         ui_config_page: The matched ui_config.page value, used in error messages.
         ui_config_dropdown: The matched dropdowns[0] value, used in error messages.
 
     Raises:
         ValueError: If a export_link_text_fields entry isn't a link column on the matched ui_config.
         ValueError: If a link_internal column is exported as a URL (it isn't in
-            export_link_text_fields) but expansion_prefix is empty.
+            export_link_text_fields) but link_internal_base_url is empty.
     """
     where = f"page={ui_config_page!r}, dropdown={ui_config_dropdown!r}"
 
@@ -224,16 +224,16 @@ def _check_link_params(
         )
 
     # A link_internal column in export_link_text_fields exports its link_text, so its link_url is never
-    # expanded and it doesn't need expansion_prefix.
+    # expanded and it doesn't need link_internal_base_url.
     urls_to_expand = sorted(
         key
         for key, col in link_columns.items()
         if col["type"] == "link_internal" and key not in export_link_text_fields
     )
-    if urls_to_expand and not expansion_prefix:
+    if urls_to_expand and not link_internal_base_url:
         raise ValueError(
             f"ui_config {where} exports link_internal column(s) {urls_to_expand} as URLs, but no "
-            "expansion_prefix was configured. A link_internal column's relative link_url can't "
+            "link_internal_base_url was configured. A link_internal column's relative link_url can't "
             "be expanded into an absolute URL without one."
         )
 
@@ -401,7 +401,7 @@ def _split_record(
 def flatten_link_field(
     value: Any,
     link_col: dict[str, Any],
-    expansion_prefix: str = "",
+    link_internal_base_url: str = "",
     force_link_text: bool = False,
 ) -> str | None:
     """Flattens a link field into one string for CSV export.
@@ -411,7 +411,7 @@ def flatten_link_field(
         Is the column in export_link_text_fields (force_link_text)?
         ├─ yes → link_text                              e.g. "See details"
         └─ no  → link_url (None if there isn't one)
-                 ├─ link_internal → expansion_prefix + link_url
+                 ├─ link_internal → link_internal_base_url + link_url
                  │                  e.g. "https://modeladexplorer.org/" + "models/model-a"
                  └─ link_external → link_url as-is
                                     e.g. "https://www.jax.org/strain/000001"
@@ -424,9 +424,9 @@ def flatten_link_field(
         link_col: This field's column definition in ui_config. Its type must be link_internal
             or link_external, and it may declare a default link_url and link_text, used when
             the row doesn't have one. If the type is link_internal, the resolved link_url is a
-            relative fragment that gets expansion_prefix prepended; if link_external, it's
+            relative fragment that gets link_internal_base_url prepended; if link_external, it's
             already an absolute URL, exported as-is.
-        expansion_prefix: Base URL for this dataset's application, used for expanding
+        link_internal_base_url: Base URL for this dataset's application, used for expanding
             link_internal fields. Ignored for link_external fields, so it's safe to omit
             (defaults to "") for datasets with no link_internal columns.
         force_link_text: Explicit per-column override: always return the resolved link_text
@@ -453,7 +453,7 @@ def flatten_link_field(
     if link_url is None:
         return None
     if link_col["type"] == "link_internal":
-        return expansion_prefix + link_url
+        return link_internal_base_url + link_url
     return link_url
 
 
@@ -497,7 +497,7 @@ def transform_ct_to_csv(
     ui_config_dropdown: Optional[str] = None,
     explode_fields: Optional[List[str]] = None,
     export_link_text_fields: Optional[List[str]] = None,
-    expansion_prefix: str = "",
+    link_internal_base_url: str = "",
     explode_column_name: Optional[str] = None,
     required_input: Dict[str, List[str]] = REQUIRED_INPUT,
 ) -> pd.DataFrame:
@@ -519,7 +519,7 @@ def transform_ct_to_csv(
     3. Check the parameters against ui_config (_check_link_params, _check_explode_params), so a
        config mistake fails before any record is processed:
        - every export_link_text_fields entry is a link column
-       - expansion_prefix is set if a link_internal column is exported as a URL
+       - link_internal_base_url is set if a link_internal column is exported as a URL
        - explode_fields is set if a heat_map column is exported
        This stage also sets the default explode_column_name.
     4. Work out the CSV columns (_output_columns): the exported columns of one matching entry,
@@ -545,7 +545,7 @@ def transform_ct_to_csv(
             nothing to explode.
         export_link_text_fields: Standardized column names for link columns that should export `link_text`
             rather than the default `link_url`.
-        expansion_prefix: The base URL for this dataset's Explorer application,
+        link_internal_base_url: The base URL for this dataset's Explorer application,
             used to expand `link_internal` relative URLs to absolute URLs. Empty string if no link_internal
             column's link_url is exported.
         explode_column_name: Output column name for the column that contains each
@@ -562,7 +562,7 @@ def transform_ct_to_csv(
         ValueError: If no ui_config entry matches (`ui_config_page`, `ui_config_dropdown`)
         ValueError: If `ui_config_dropdown` is None but the page has entries with different dropdowns
         ValueError: If a `export_link_text_fields` entry isn't a `link_internal`/`link_external` column on the matched ui_config
-        ValueError: If the matched ui_config has a `link_internal` column that exports `link_url` but no `expansion_prefix` was configured
+        ValueError: If the matched ui_config has a `link_internal` column that exports `link_url` but no `link_internal_base_url` was configured
         ValueError: If the matched ui_config has a column to explode but `explode_fields` is empty
         ValueError: If a record has a dict value for an exported column with a type that's neither a link nor in `_EXPLODE_TYPES`
     """
@@ -582,12 +582,12 @@ def transform_ct_to_csv(
     }
 
     # Stage 3: check the parameters against ui_config. This ensures that export_link_text_fields,
-    # expansion_prefix and explode_fields fit the columns ui_config exports, so a config mistake
+    # link_internal_base_url and explode_fields fit the columns ui_config exports, so a config mistake
     # fails here, before any record is processed.
     _check_link_params(
         link_columns,
         export_link_text_fields,
-        expansion_prefix,
+        link_internal_base_url,
         ui_config_page,
         ui_config_dropdown,
     )
@@ -616,7 +616,7 @@ def transform_ct_to_csv(
             fixed_values[key] = flatten_link_field(
                 value=record.get(key),
                 link_col=link_col,
-                expansion_prefix=expansion_prefix,
+                link_internal_base_url=link_internal_base_url,
                 force_link_text=key in export_link_text_fields,
             )
 

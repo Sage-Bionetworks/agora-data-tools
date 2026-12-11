@@ -37,7 +37,7 @@ datasets:
       custom_transformations:
         transform_ct_to_csv:
           ui_config_page: "Marmoset Model Overview"
-          expansion_prefix: *app_base_url
+          link_internal_base_url: *app_base_url
       gx_enabled: false
 
   - mouse_model_overview:
@@ -49,7 +49,7 @@ datasets:
       custom_transformations:
         transform_ct_to_csv:
           ui_config_page: "Mouse Model Overview"
-          expansion_prefix: *app_base_url
+          link_internal_base_url: *app_base_url
       gx_enabled: false
 
   - differential_expression_protein_differential_expression:

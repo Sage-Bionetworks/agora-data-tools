@@ -14,7 +14,7 @@ class TestFlattenLinkField:
             ct_to_csv.flatten_link_field(
                 value=None,
                 link_col={"type": "link_internal"},
-                expansion_prefix="https://example.org/",
+                link_internal_base_url="https://example.org/",
             )
             is None
         )
@@ -26,7 +26,7 @@ class TestFlattenLinkField:
                 "type": "link_external",
                 "link_url": "https://adknowledgeportal.synapse.org/...?Study=syn123/ui_config",
             },
-            expansion_prefix="https://example.org/",
+            link_internal_base_url="https://example.org/",
         )
         assert (
             result == "https://adknowledgeportal.synapse.org/...?Study=syn123/ui_config"
@@ -39,33 +39,33 @@ class TestFlattenLinkField:
                 "type": "link_external",
                 "link_url": "https://adknowledgeportal.synapse.org/ui_config",
             },
-            expansion_prefix="https://example.org/",
+            link_internal_base_url="https://example.org/",
         )
         assert result == "https://adknowledgeportal.synapse.org/row"
 
-    def test_link_internal_expands_row_link_url_with_prefix(self):
+    def test_link_internal_expands_row_link_url_with_base_url(self):
         result = ct_to_csv.flatten_link_field(
             value={"link_url": "models/LOAD2/pathology/row"},
             link_col={
                 "type": "link_internal",
                 "link_url": "models/LOAD2/pathology/ui_config",
             },
-            expansion_prefix="https://example.org/",
+            link_internal_base_url="https://example.org/",
         )
         assert result == "https://example.org/models/LOAD2/pathology/row"
 
-    def test_link_internal_expands_ui_config_link_url_with_prefix(self):
+    def test_link_internal_expands_ui_config_link_url_with_base_url(self):
         result = ct_to_csv.flatten_link_field(
             value=None,
             link_col={
                 "type": "link_internal",
                 "link_url": "models/LOAD2/pathology/ui_config",
             },
-            expansion_prefix="https://example.org/",
+            link_internal_base_url="https://example.org/",
         )
         assert result == "https://example.org/models/LOAD2/pathology/ui_config"
 
-    def test_link_external_works_without_expansion_prefix(self):
+    def test_link_external_works_without_link_internal_base_url(self):
         result = ct_to_csv.flatten_link_field(
             value={
                 "link_url": "https://adknowledgeportal.synapse.org/Explore/Studies_row"
@@ -80,7 +80,7 @@ class TestFlattenLinkField:
         result = ct_to_csv.flatten_link_field(
             value={"link_url": "models/LOAD2/row"},
             link_col={"type": "link_internal"},
-            expansion_prefix="https://example.org/",
+            link_internal_base_url="https://example.org/",
             force_link_text=True,
         )
         assert result is None
@@ -93,7 +93,7 @@ class TestFlattenLinkField:
                 "link_url": "models/LOAD2/ui_config",
                 "link_text": "LOAD2_ui_config_text",
             },
-            expansion_prefix="https://example.org/",
+            link_internal_base_url="https://example.org/",
             force_link_text=True,
         )
         assert result == "LOAD2_row_text"
@@ -106,7 +106,7 @@ class TestFlattenLinkField:
                 "link_url": "models/LOAD2/ui_config",
                 "link_text": "LOAD2_ui_config_text",
             },
-            expansion_prefix="https://example.org/",
+            link_internal_base_url="https://example.org/",
             force_link_text=True,
         )
         assert result == "LOAD2_ui_config_text"
@@ -127,11 +127,13 @@ class TestCheckLinkParams:
         },
     }
 
-    def _check(self, link_columns, export_link_text_fields=(), expansion_prefix=""):
+    def _check(
+        self, link_columns, export_link_text_fields=(), link_internal_base_url=""
+    ):
         ct_to_csv._check_link_params(
             link_columns=link_columns,
             export_link_text_fields=set(export_link_text_fields),
-            expansion_prefix=expansion_prefix,
+            link_internal_base_url=link_internal_base_url,
             ui_config_page="Example",
             ui_config_dropdown=None,
         )
@@ -139,18 +141,18 @@ class TestCheckLinkParams:
     def test_valid_params_do_not_raise(self):
         """Test that link parameters that fit the link columns pass the check."""
         # GIVEN two link_internal columns and one link_external column
-        # WHEN one link_internal column is in export_link_text_fields and expansion_prefix is set
+        # WHEN one link_internal column is in export_link_text_fields and link_internal_base_url is set
         # THEN no error is raised
         self._check(
             self.LINK_COLUMNS,
             export_link_text_fields=["name"],
-            expansion_prefix="https://example.org/",
+            link_internal_base_url="https://example.org/",
         )
 
     def test_no_link_columns_and_no_params_do_not_raise(self):
         """Test that a page with no link columns needs no link parameters."""
         # GIVEN no link columns
-        # WHEN neither export_link_text_fields nor expansion_prefix is set
+        # WHEN neither export_link_text_fields nor link_internal_base_url is set
         # THEN no error is raised
         self._check({})
 
@@ -162,7 +164,7 @@ class TestCheckLinkParams:
             self._check(
                 self.LINK_COLUMNS,
                 export_link_text_fields=["name", "not_a_column", "also_not_a_column"],
-                expansion_prefix="https://example.org/",
+                link_internal_base_url="https://example.org/",
             )
         # THEN the error lists both unknown names
         assert "['also_not_a_column', 'not_a_column']" in str(e.value)
@@ -171,11 +173,15 @@ class TestCheckLinkParams:
             e.value
         )
 
-    def test_link_internal_url_without_expansion_prefix_raises_and_lists_columns(self):
-        """Test that a link_internal column exported as a URL requires expansion_prefix."""
+    def test_link_internal_url_without_link_internal_base_url_raises_and_lists_columns(
+        self,
+    ):
+        """Test that a link_internal column exported as a URL requires link_internal_base_url."""
         # GIVEN two link_internal columns, name and biomarkers
-        # WHEN only name is in export_link_text_fields and expansion_prefix isn't set
-        with pytest.raises(ValueError, match="no expansion_prefix was configured") as e:
+        # WHEN only name is in export_link_text_fields and link_internal_base_url isn't set
+        with pytest.raises(
+            ValueError, match="no link_internal_base_url was configured"
+        ) as e:
             self._check(self.LINK_COLUMNS, export_link_text_fields=["name"])
         # THEN the error lists only biomarkers, the column still exported as a URL
         assert "['biomarkers']" in str(e.value)
@@ -183,23 +189,23 @@ class TestCheckLinkParams:
     def test_link_internal_columns_all_in_export_link_text_fields_do_not_need_prefix(
         self,
     ):
-        """Test that link_internal columns exported as text don't require expansion_prefix."""
+        """Test that link_internal columns exported as text don't require link_internal_base_url."""
         # GIVEN two link_internal columns, name and biomarkers
-        # WHEN both are in export_link_text_fields and expansion_prefix isn't set
+        # WHEN both are in export_link_text_fields and link_internal_base_url isn't set
         # THEN no error is raised
         self._check(self.LINK_COLUMNS, export_link_text_fields=["name", "biomarkers"])
 
     def test_link_external_column_does_not_need_prefix(self):
-        """Test that a link_external column doesn't require expansion_prefix."""
+        """Test that a link_external column doesn't require link_internal_base_url."""
         # GIVEN only a link_external column
-        # WHEN expansion_prefix isn't set
+        # WHEN link_internal_base_url isn't set
         # THEN no error is raised
         self._check({"jax_link": self.LINK_COLUMNS["jax_link"]})
 
     def test_unknown_export_link_text_fields_are_reported_before_missing_prefix(self):
         """Test that the unknown export_link_text_fields error is raised before the prefix error."""
-        # GIVEN link_internal columns that would also need expansion_prefix
-        # WHEN export_link_text_fields has an unknown name and expansion_prefix isn't set
+        # GIVEN link_internal columns that would also need link_internal_base_url
+        # WHEN export_link_text_fields has an unknown name and link_internal_base_url isn't set
         # THEN the unknown export_link_text_fields error is the one raised
         with pytest.raises(ValueError, match="not_a_column"):
             self._check(self.LINK_COLUMNS, export_link_text_fields=["not_a_column"])
@@ -771,7 +777,7 @@ class TestTransformCtToCsv:
         assert "'name'" in str(exc_info.value)
         assert "'not_a_real_field'" in str(exc_info.value)
 
-    def test_link_internal_column_without_expansion_prefix_raises(self):
+    def test_link_internal_column_without_link_internal_base_url_raises(self):
         ui_config = _ui_config_df(
             [
                 {
@@ -793,16 +799,16 @@ class TestTransformCtToCsv:
                 datasets={"ui_config": ui_config, "rna_de_aggregate": source},
                 ui_config_page="Differential Expression",
                 ui_config_dropdown="RNA - DIFFERENTIAL EXPRESSION",
-                # expansion_prefix intentionally omitted
+                # link_internal_base_url intentionally omitted
             )
 
-    def test_link_internal_column_in_export_link_text_fields_does_not_require_expansion_prefix(
+    def test_link_internal_column_in_export_link_text_fields_does_not_require_link_internal_base_url(
         self,
     ):
         """Regression test mirroring the real rna/protein differential expression configs: `name`
         is `link_internal`, but it's listed in `export_link_text_fields`, so it always resolves via
-        `force_link_text` and never actually reaches the `expansion_prefix + link_url` expansion
-        path. Requiring `expansion_prefix` in this case was a false positive."""
+        `force_link_text` and never actually reaches the `link_internal_base_url + link_url` expansion
+        path. Requiring `link_internal_base_url` in this case was a false positive."""
         ui_config = _ui_config_df(
             [
                 {
@@ -826,15 +832,15 @@ class TestTransformCtToCsv:
             ui_config_page="Differential Expression",
             ui_config_dropdown="RNA - DIFFERENTIAL EXPRESSION",
             export_link_text_fields=["name"],
-            # expansion_prefix intentionally omitted
+            # link_internal_base_url intentionally omitted
         )
         assert result.iloc[0]["name"] == "LOAD2"
 
-    def test_link_internal_columns_some_in_export_link_text_fields_still_requires_expansion_prefix(
+    def test_link_internal_columns_some_in_export_link_text_fields_still_requires_link_internal_base_url(
         self,
     ):
         """A dataset can have multiple link_internal columns where only some are covered by
-        export_link_text_fields -- the uncovered one must still require expansion_prefix.
+        export_link_text_fields -- the uncovered one must still require link_internal_base_url.
         """
         ui_config = _ui_config_df(
             [
@@ -870,7 +876,7 @@ class TestTransformCtToCsv:
                 ui_config_page="Marmoset Model Overview",
                 # only covers "name", not "biomarkers"
                 export_link_text_fields=["name"],
-                # expansion_prefix intentionally omitted
+                # link_internal_base_url intentionally omitted
             )
 
     def test_heat_map_column_without_explode_fields_raises(self):
@@ -1480,7 +1486,7 @@ class TestTransformCtToCsv:
         result = ct_to_csv.transform_ct_to_csv(
             datasets={"ui_config": ui_config, "model_overview": source},
             ui_config_page="Mouse Model Overview",
-            expansion_prefix="https://modeladexplorer.org/",
+            link_internal_base_url="https://modeladexplorer.org/",
         )
         assert (
             result.iloc[0]["pathology"]
@@ -1518,7 +1524,7 @@ class TestTransformCtToCsv:
             ui_config_page="Differential Expression",
             ui_config_dropdown="RNA - DIFFERENTIAL EXPRESSION",
             export_link_text_fields=["name"],
-            expansion_prefix="https://modeladexplorer.org/",
+            link_internal_base_url="https://modeladexplorer.org/",
         )
         assert result.iloc[0]["name"] == "LOAD2"
 
@@ -1576,6 +1582,6 @@ class TestTransformCtToCsv:
             ui_config_page="Differential Expression",
             ui_config_dropdown="RNA - DIFFERENTIAL EXPRESSION",
             export_link_text_fields=["name"],
-            expansion_prefix="https://modeladexplorer.org/",
+            link_internal_base_url="https://modeladexplorer.org/",
         )
         assert result.iloc[0]["name"] == "LOAD2"
