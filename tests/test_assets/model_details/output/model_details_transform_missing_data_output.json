@@ -61,6 +61,10 @@
         "age": "4 months",
         "units": "pg/ml",
         "y_axis_max": 15.0,
+        "result_order": [
+          "B6129",
+          "3xTg-AD"
+        ],
         "data": [
           {
             "genotype": null,
@@ -69,7 +73,7 @@
             "value": 10.5
           },
           {
-            "genotype": "transgenic",
+            "genotype": "3xTg-AD",
             "sex": "Male",
             "individual_id": null,
             "value": 12.3
@@ -83,9 +87,13 @@
         "age": "4 months",
         "units": "pg/ml",
         "y_axis_max": 20.0,
+        "result_order": [
+          "B6129",
+          "3xTg-AD"
+        ],
         "data": [
           {
-            "genotype": "transgenic",
+            "genotype": "3xTg-AD",
             "sex": null,
             "individual_id": "mouse3",
             "value": 15.7
@@ -101,9 +109,13 @@
         "age": "4 months",
         "units": "\u00b5m\u00b2",
         "y_axis_max": 3.5,
+        "result_order": [
+          "B6129",
+          "3xTg-AD"
+        ],
         "data": [
           {
-            "genotype": "transgenic",
+            "genotype": "3xTg-AD",
             "sex": "Female",
             "individual_id": "mouse3",
             "value": 3.2
@@ -117,15 +129,19 @@
         "age": "4 months",
         "units": "count/mm\u00b2",
         "y_axis_max": 6.5,
+        "result_order": [
+          "B6129",
+          "3xTg-AD"
+        ],
         "data": [
           {
-            "genotype": "transgenic",
+            "genotype": "3xTg-AD",
             "sex": "Female",
             "individual_id": "mouse1",
             "value": 5.3
           },
           {
-            "genotype": "transgenic",
+            "genotype": "3xTg-AD",
             "sex": "Male",
             "individual_id": "mouse2",
             "value": 6.1
@@ -139,6 +155,10 @@
         "age": "4 months",
         "units": "",
         "y_axis_max": 3.0,
+        "result_order": [
+          "B6129",
+          "3xTg-AD"
+        ],
         "data": []
       },
       {
@@ -148,6 +168,10 @@
         "age": "4 months",
         "units": "",
         "y_axis_max": 5.0,
+        "result_order": [
+          "B6129",
+          "3xTg-AD"
+        ],
         "data": []
       },
       {
@@ -157,6 +181,10 @@
         "age": "6 months",
         "units": "",
         "y_axis_max": 3.5,
+        "result_order": [
+          "B6129",
+          "3xTg-AD"
+        ],
         "data": []
       },
       {
@@ -166,6 +194,10 @@
         "age": "6 months",
         "units": "",
         "y_axis_max": 6.5,
+        "result_order": [
+          "B6129",
+          "3xTg-AD"
+        ],
         "data": []
       },
       {
@@ -175,6 +207,10 @@
         "age": "6 months",
         "units": "",
         "y_axis_max": 3.0,
+        "result_order": [
+          "B6129",
+          "3xTg-AD"
+        ],
         "data": []
       },
       {
@@ -184,6 +220,10 @@
         "age": "6 months",
         "units": "",
         "y_axis_max": 5.0,
+        "result_order": [
+          "B6129",
+          "3xTg-AD"
+        ],
         "data": []
       },
       {
@@ -193,6 +233,10 @@
         "age": "8 months",
         "units": "",
         "y_axis_max": 3.5,
+        "result_order": [
+          "B6129",
+          "3xTg-AD"
+        ],
         "data": []
       },
       {
@@ -202,6 +246,10 @@
         "age": "8 months",
         "units": "",
         "y_axis_max": 6.5,
+        "result_order": [
+          "B6129",
+          "3xTg-AD"
+        ],
         "data": []
       },
       {
@@ -211,9 +259,13 @@
         "age": "8 months",
         "units": "\u00b5m\u00b2",
         "y_axis_max": 3.0,
+        "result_order": [
+          "B6129",
+          "3xTg-AD"
+        ],
         "data": [
           {
-            "genotype": "transgenic",
+            "genotype": "3xTg-AD",
             "sex": "Female",
             "individual_id": "mouse5",
             "value": 2.5
@@ -227,9 +279,13 @@
         "age": "8 months",
         "units": "count/mm\u00b2",
         "y_axis_max": 5.0,
+        "result_order": [
+          "B6129",
+          "3xTg-AD"
+        ],
         "data": [
           {
-            "genotype": "transgenic",
+            "genotype": "3xTg-AD",
             "sex": "Male",
             "individual_id": "mouse4",
             "value": 4.8
@@ -243,6 +299,10 @@
         "age": "12 months",
         "units": "",
         "y_axis_max": 3.5,
+        "result_order": [
+          "B6129",
+          "3xTg-AD"
+        ],
         "data": []
       },
       {
@@ -252,6 +312,10 @@
         "age": "12 months",
         "units": "",
         "y_axis_max": 6.5,
+        "result_order": [
+          "B6129",
+          "3xTg-AD"
+        ],
         "data": []
       },
       {
@@ -261,6 +325,10 @@
         "age": "12 months",
         "units": "",
         "y_axis_max": 3.0,
+        "result_order": [
+          "B6129",
+          "3xTg-AD"
+        ],
         "data": []
       },
       {
@@ -270,6 +338,10 @@
         "age": "12 months",
         "units": "",
         "y_axis_max": 5.0,
+        "result_order": [
+          "B6129",
+          "3xTg-AD"
+        ],
         "data": []
       }
     ]
@@ -314,6 +386,10 @@
         "age": "4 months",
         "units": "",
         "y_axis_max": 5.0,
+        "result_order": [
+          "C57BL/6J",
+          "hTau"
+        ],
         "data": []
       },
       {
@@ -323,6 +399,10 @@
         "age": "4 months",
         "units": "",
         "y_axis_max": 8.5,
+        "result_order": [
+          "C57BL/6J",
+          "hTau"
+        ],
         "data": []
       },
       {
@@ -332,6 +412,10 @@
         "age": "6 months",
         "units": "",
         "y_axis_max": 5.0,
+        "result_order": [
+          "C57BL/6J",
+          "hTau"
+        ],
         "data": []
       },
       {
@@ -341,15 +425,19 @@
         "age": "6 months",
         "units": "count/mm\u00b2",
         "y_axis_max": 8.5,
+        "result_order": [
+          "C57BL/6J",
+          "hTau"
+        ],
         "data": [
           {
-            "genotype": "transgenic",
+            "genotype": "hTau",
             "sex": "Male",
             "individual_id": "mouse6",
             "value": 7.2
           },
           {
-            "genotype": "transgenic",
+            "genotype": "hTau",
             "sex": "Female",
             "individual_id": "mouse7",
             "value": 8.1
@@ -363,6 +451,10 @@
         "age": "8 months",
         "units": "",
         "y_axis_max": 5.0,
+        "result_order": [
+          "C57BL/6J",
+          "hTau"
+        ],
         "data": []
       },
       {
@@ -372,6 +464,10 @@
         "age": "8 months",
         "units": "",
         "y_axis_max": 8.5,
+        "result_order": [
+          "C57BL/6J",
+          "hTau"
+        ],
         "data": []
       },
       {
@@ -381,9 +477,13 @@
         "age": "12 months",
         "units": "\u00b5m\u00b2",
         "y_axis_max": 5.0,
+        "result_order": [
+          "C57BL/6J",
+          "hTau"
+        ],
         "data": [
           {
-            "genotype": "transgenic",
+            "genotype": "hTau",
             "sex": "Male",
             "individual_id": "mouse8",
             "value": 4.6
@@ -397,6 +497,10 @@
         "age": "12 months",
         "units": "",
         "y_axis_max": 8.5,
+        "result_order": [
+          "C57BL/6J",
+          "hTau"
+        ],
         "data": []
       }
     ]

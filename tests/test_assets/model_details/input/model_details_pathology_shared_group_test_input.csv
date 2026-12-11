@@ -1,0 +1,4 @@
+individual_id,name,evidence_type,value,units,age,tissue,sex,genotype
+mouse20,LOAD2,Plaque count,4.0,count/mm²,6,hippocampus,female,LOAD2
+mouse21,LOAD3,Plaque count,6.0,count/mm²,6,hippocampus,male,LOAD3
+mouse22,LOAD-Combo,Plaque count,5.0,count/mm²,6,hippocampus,female,Control
