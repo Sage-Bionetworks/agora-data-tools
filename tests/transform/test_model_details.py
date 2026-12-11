@@ -155,9 +155,23 @@ class TestTransformModelDetails:
             ValueError,
             "Missing required datasets: biomarkers",
         ),
+        (
+            # Fail with a model that has zero rows in the label map
+            {
+                "biomarkers": "model_details_biomarkers_good_test_input.csv",
+                "model_genetic_modifications": "model_details_model_genetic_modifications_good_test_input.csv",
+                "model_metadata": "model_details_model_metadata_good_test_input.csv",
+                "pathology": "model_details_pathology_good_test_input.csv",
+                "genotype_label_map": "model_details_genotype_label_map_missing_model_test_input.csv",
+            },
+            ValueError,
+            "biomarkers/pathology for model '3xTg-AD' references genotypes that are not "
+            "present in genotype_label_map",
+        ),
     ]
     fail_test_ids = [
         "Fail with missing biomarkers dataset",
+        "Fail with missing model in the genotype_label_map",
     ]
 
     @pytest.mark.parametrize(
