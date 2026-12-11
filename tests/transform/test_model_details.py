@@ -133,6 +133,20 @@ class TestTransformModelDetails:
             },
             "model_details_transform_good_test_output.json",
         ),
+        (
+            # Pass with genotype_label_map's 'model' column already renamed to 'name', as
+            # adt process hands it to this transform
+            {
+                "biomarkers": "model_details_biomarkers_good_test_input.csv",
+                "model_genetic_modifications": "model_details_model_genetic_modifications_good_test_input.csv",
+                "model_metadata": "model_details_model_metadata_good_test_input.csv",
+                "pathology": "model_details_pathology_good_test_input.csv",
+                "genotype_label_map": "model_details_genotype_label_map_name_column_test_input.csv",
+            },
+            # The transform renames the column back to 'model', so the expected output is the
+            # same as the good test output
+            "model_details_transform_good_test_output.json",
+        ),
     ]
     pass_test_ids = [
         "Pass with good test data",
@@ -142,6 +156,7 @@ class TestTransformModelDetails:
         "Pass with extra columns",
         "Pass with extra models in model_genetic_modifications, biomarkers, and pathology source files",
         "Pass with (UCI) suffix normalized out of display_label",
+        "Pass with genotype_label_map's 'model' column already renamed to 'name'",
     ]
     fail_test_data = [
         (
