@@ -127,10 +127,10 @@ class TestCheckLinkParams:
         },
     }
 
-    def _check(self, link_columns, link_text_fields=(), expansion_prefix=""):
+    def _check(self, link_columns, export_link_text_fields=(), expansion_prefix=""):
         ct_to_csv._check_link_params(
             link_columns=link_columns,
-            link_text_fields=set(link_text_fields),
+            export_link_text_fields=set(export_link_text_fields),
             expansion_prefix=expansion_prefix,
             ui_config_page="Example",
             ui_config_dropdown=None,
@@ -139,29 +139,29 @@ class TestCheckLinkParams:
     def test_valid_params_do_not_raise(self):
         """Test that link parameters that fit the link columns pass the check."""
         # GIVEN two link_internal columns and one link_external column
-        # WHEN one link_internal column is in link_text_fields and expansion_prefix is set
+        # WHEN one link_internal column is in export_link_text_fields and expansion_prefix is set
         # THEN no error is raised
         self._check(
             self.LINK_COLUMNS,
-            link_text_fields=["name"],
+            export_link_text_fields=["name"],
             expansion_prefix="https://example.org/",
         )
 
     def test_no_link_columns_and_no_params_do_not_raise(self):
         """Test that a page with no link columns needs no link parameters."""
         # GIVEN no link columns
-        # WHEN neither link_text_fields nor expansion_prefix is set
+        # WHEN neither export_link_text_fields nor expansion_prefix is set
         # THEN no error is raised
         self._check({})
 
-    def test_unknown_link_text_fields_raise_and_list_every_unknown_field(self):
-        """Test that link_text_fields entries that aren't link columns raise, listing them all."""
+    def test_unknown_export_link_text_fields_raise_and_list_every_unknown_field(self):
+        """Test that export_link_text_fields entries that aren't link columns raise, listing them all."""
         # GIVEN the link columns name, biomarkers and jax_link
-        # WHEN link_text_fields has two names that aren't link columns
+        # WHEN export_link_text_fields has two names that aren't link columns
         with pytest.raises(ValueError, match="not link_internal or link_external") as e:
             self._check(
                 self.LINK_COLUMNS,
-                link_text_fields=["name", "not_a_column", "also_not_a_column"],
+                export_link_text_fields=["name", "not_a_column", "also_not_a_column"],
                 expansion_prefix="https://example.org/",
             )
         # THEN the error lists both unknown names
@@ -174,18 +174,20 @@ class TestCheckLinkParams:
     def test_link_internal_url_without_expansion_prefix_raises_and_lists_columns(self):
         """Test that a link_internal column exported as a URL requires expansion_prefix."""
         # GIVEN two link_internal columns, name and biomarkers
-        # WHEN only name is in link_text_fields and expansion_prefix isn't set
+        # WHEN only name is in export_link_text_fields and expansion_prefix isn't set
         with pytest.raises(ValueError, match="no expansion_prefix was configured") as e:
-            self._check(self.LINK_COLUMNS, link_text_fields=["name"])
+            self._check(self.LINK_COLUMNS, export_link_text_fields=["name"])
         # THEN the error lists only biomarkers, the column still exported as a URL
         assert "['biomarkers']" in str(e.value)
 
-    def test_link_internal_columns_all_in_link_text_fields_do_not_need_prefix(self):
+    def test_link_internal_columns_all_in_export_link_text_fields_do_not_need_prefix(
+        self,
+    ):
         """Test that link_internal columns exported as text don't require expansion_prefix."""
         # GIVEN two link_internal columns, name and biomarkers
-        # WHEN both are in link_text_fields and expansion_prefix isn't set
+        # WHEN both are in export_link_text_fields and expansion_prefix isn't set
         # THEN no error is raised
-        self._check(self.LINK_COLUMNS, link_text_fields=["name", "biomarkers"])
+        self._check(self.LINK_COLUMNS, export_link_text_fields=["name", "biomarkers"])
 
     def test_link_external_column_does_not_need_prefix(self):
         """Test that a link_external column doesn't require expansion_prefix."""
@@ -194,13 +196,13 @@ class TestCheckLinkParams:
         # THEN no error is raised
         self._check({"jax_link": self.LINK_COLUMNS["jax_link"]})
 
-    def test_unknown_link_text_fields_are_reported_before_missing_prefix(self):
-        """Test that the unknown link_text_fields error is raised before the prefix error."""
+    def test_unknown_export_link_text_fields_are_reported_before_missing_prefix(self):
+        """Test that the unknown export_link_text_fields error is raised before the prefix error."""
         # GIVEN link_internal columns that would also need expansion_prefix
-        # WHEN link_text_fields has an unknown name and expansion_prefix isn't set
-        # THEN the unknown link_text_fields error is the one raised
+        # WHEN export_link_text_fields has an unknown name and expansion_prefix isn't set
+        # THEN the unknown export_link_text_fields error is the one raised
         with pytest.raises(ValueError, match="not_a_column"):
-            self._check(self.LINK_COLUMNS, link_text_fields=["not_a_column"])
+            self._check(self.LINK_COLUMNS, export_link_text_fields=["not_a_column"])
 
 
 class TestSplitDatasets:
@@ -724,7 +726,7 @@ class TestTransformCtToCsv:
 
     # --- Step 4: config internal-consistency validation ---
 
-    def test_link_text_fields_entry_not_a_link_column_raises(self):
+    def test_export_link_text_fields_entry_not_a_link_column_raises(self):
         ui_config = _ui_config_df(
             [
                 {
@@ -741,10 +743,10 @@ class TestTransformCtToCsv:
             ct_to_csv.transform_ct_to_csv(
                 datasets={"ui_config": ui_config, "model_overview": source},
                 ui_config_page="Mouse Model Overview",
-                link_text_fields=["name"],  # not a link column
+                export_link_text_fields=["name"],  # not a link column
             )
 
-    def test_multiple_unknown_link_text_fields_raises(self):
+    def test_multiple_unknown_export_link_text_fields_raises(self):
         ui_config = _ui_config_df(
             [
                 {
@@ -761,7 +763,7 @@ class TestTransformCtToCsv:
             ct_to_csv.transform_ct_to_csv(
                 datasets={"ui_config": ui_config, "model_overview": source},
                 ui_config_page="Mouse Model Overview",
-                link_text_fields=[
+                export_link_text_fields=[
                     "name",
                     "not_a_real_field",
                 ],  # neither is a link column
@@ -794,11 +796,11 @@ class TestTransformCtToCsv:
                 # expansion_prefix intentionally omitted
             )
 
-    def test_link_internal_column_in_link_text_fields_does_not_require_expansion_prefix(
+    def test_link_internal_column_in_export_link_text_fields_does_not_require_expansion_prefix(
         self,
     ):
         """Regression test mirroring the real rna/protein differential expression configs: `name`
-        is `link_internal`, but it's listed in `link_text_fields`, so it always resolves via
+        is `link_internal`, but it's listed in `export_link_text_fields`, so it always resolves via
         `force_link_text` and never actually reaches the `expansion_prefix + link_url` expansion
         path. Requiring `expansion_prefix` in this case was a false positive."""
         ui_config = _ui_config_df(
@@ -823,16 +825,17 @@ class TestTransformCtToCsv:
             datasets={"ui_config": ui_config, "rna_de_aggregate": source},
             ui_config_page="Differential Expression",
             ui_config_dropdown="RNA - DIFFERENTIAL EXPRESSION",
-            link_text_fields=["name"],
+            export_link_text_fields=["name"],
             # expansion_prefix intentionally omitted
         )
         assert result.iloc[0]["name"] == "LOAD2"
 
-    def test_link_internal_columns_some_in_link_text_fields_still_requires_expansion_prefix(
+    def test_link_internal_columns_some_in_export_link_text_fields_still_requires_expansion_prefix(
         self,
     ):
         """A dataset can have multiple link_internal columns where only some are covered by
-        link_text_fields -- the uncovered one must still require expansion_prefix."""
+        export_link_text_fields -- the uncovered one must still require expansion_prefix.
+        """
         ui_config = _ui_config_df(
             [
                 {
@@ -865,7 +868,8 @@ class TestTransformCtToCsv:
             ct_to_csv.transform_ct_to_csv(
                 datasets={"ui_config": ui_config, "marmo_overview": source},
                 ui_config_page="Marmoset Model Overview",
-                link_text_fields=["name"],  # only covers "name", not "biomarkers"
+                # only covers "name", not "biomarkers"
+                export_link_text_fields=["name"],
                 # expansion_prefix intentionally omitted
             )
 
@@ -1487,7 +1491,7 @@ class TestTransformCtToCsv:
             == "https://adknowledgeportal.synapse.org/Explore/Studies?Study=syn123"
         )
 
-    def test_link_text_fields_export_link_text(self):
+    def test_export_link_text_fields_exports_link_text(self):
         ui_config = _ui_config_df(
             [
                 {
@@ -1513,7 +1517,7 @@ class TestTransformCtToCsv:
             datasets={"ui_config": ui_config, "rna_de_aggregate": source},
             ui_config_page="Differential Expression",
             ui_config_dropdown="RNA - DIFFERENTIAL EXPRESSION",
-            link_text_fields=["name"],
+            export_link_text_fields=["name"],
             expansion_prefix="https://modeladexplorer.org/",
         )
         assert result.iloc[0]["name"] == "LOAD2"
@@ -1571,7 +1575,7 @@ class TestTransformCtToCsv:
             datasets={"ui_config": ui_config, "rna_de_aggregate": source},
             ui_config_page="Differential Expression",
             ui_config_dropdown="RNA - DIFFERENTIAL EXPRESSION",
-            link_text_fields=["name"],
+            export_link_text_fields=["name"],
             expansion_prefix="https://modeladexplorer.org/",
         )
         assert result.iloc[0]["name"] == "LOAD2"

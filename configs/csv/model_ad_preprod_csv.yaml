@@ -64,7 +64,7 @@ datasets:
           ui_config_dropdown: "PROTEIN - DIFFERENTIAL EXPRESSION"
           explode_fields: [ log2_fc, adj_p_val ]
           explode_column_name: heatmap
-          link_text_fields: [name]
+          export_link_text_fields: [name]
       gx_enabled: false
 
   - differential_expression_rna_differential_expression:
@@ -79,5 +79,5 @@ datasets:
           ui_config_dropdown: "RNA - DIFFERENTIAL EXPRESSION"
           explode_fields: [ log2_fc, adj_p_val ]
           explode_column_name: heatmap
-          link_text_fields: [name]
+          export_link_text_fields: [name]
       gx_enabled: false
