@@ -1,3 +1,4 @@
 name,matched_controls,model_type,contributing_group,study_synid,rrid,jax_id,alzforum_id,genotype,aliases,transcriptomics_url_categories_value,transcriptomics_url_models_value,transcriptomics,disease_correlation,pathology,biomarkers,proteomics,proteomics_url_categories_value,proteomics_url_models_value
 LOAD2,Control,Late Onset AD,IU/Jax/Pitt,syn51534997,IMSR_JAX:030670,030670,load2,LOAD2 genotype,,,,,,,,,,
 LOAD3,Control,Late Onset AD,IU/Jax/Pitt,syn51534998,IMSR_JAX:030671,030671,load3,LOAD3 genotype,,,,,,,,,,
+LOAD-Combo,Control,Late Onset AD,IU/Jax/Pitt,syn51534999,IMSR_JAX:030672,030672,loadcombo,LOAD-Combo genotype,,,,,,,,,,

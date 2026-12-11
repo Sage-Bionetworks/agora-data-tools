@@ -263,7 +263,9 @@ class TestTransformModelDetails:
             transform_model_details(datasets=datasets)
 
     def test_model_details_result_order_shared_across_group(self):
-        """Test that two models sharing a model_group receive the same, complete result_order.
+        """Test that two models sharing a model_group receive the same, complete result_order,
+        that a harmonized name matching the model_group itself (not a member model) also
+        resolves it, and that a model's own data can carry a sibling model's display_label.
 
         This covers a regression where result_order is computed per-model instead of
         per-group: LOAD2 and LOAD3 both belong to model_group 'LOAD-Combo', with their
@@ -290,7 +292,13 @@ class TestTransformModelDetails:
 
         expected_order = ["Control", "LOAD3", "LOAD2"]
         models_by_name = {model["name"]: model for model in output_data}
-        assert set(models_by_name) == {"LOAD2", "LOAD3"}
+        assert set(models_by_name) == {"LOAD2", "LOAD3", "LOAD-Combo"}
+        load2_genotypes = {
+            record["genotype"]
+            for entry in models_by_name["LOAD2"]["biomarkers"]
+            for record in entry["data"]
+        }
+        assert load2_genotypes == {"LOAD2", "LOAD3"}
         for model in models_by_name.values():
             assert model["biomarkers"], "expected at least one biomarkers entry"
             assert model["pathology"], "expected at least one pathology entry"
