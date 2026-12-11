@@ -65,63 +65,34 @@ _LINK_TYPES = ("link_internal", "link_external")
 _EXPLODE_TYPES = ("heat_map",)
 
 
-def flatten_link_field(
-    value: Any,
-    link_col: dict[str, Any],
-    expansion_prefix: str = "",
-    force_link_text: bool = False,
-) -> str | None:
-    """Flattens a link field into one string for CSV export.
-
-    What gets exported for a link column:
-
-        Is the column in link_text_fields (force_link_text)?
-        ├─ yes → link_text                              e.g. "See details"
-        └─ no  → link_url (None if there isn't one)
-                 ├─ link_internal → expansion_prefix + link_url
-                 │                  e.g. "https://modeladexplorer.org/" + "models/model-a"
-                 └─ link_external → link_url as-is
-                                    e.g. "https://www.jax.org/strain/000001"
+def _split_datasets(
+    datasets: dict[str, pd.DataFrame],
+    required_input: dict[str, list[str]],
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Splits the transform's inputs into ui_config and the source dataset.
 
     Args:
-        value: The row's raw value for this field, which may include link_url, link_text,
-            both, or neither, including None, NaN, or any other non-dict type. Values specified
-            in the row data take precedence over values specified in ui_config; each subfield's
-            value is resolved independently.
-        link_col: This field's column definition in ui_config. Its type must be link_internal
-            or link_external, and it may declare a default link_url and link_text, used when
-            the row doesn't have one. If the type is link_internal, the resolved link_url is a
-            relative fragment that gets expansion_prefix prepended; if link_external, it's
-            already an absolute URL, exported as-is.
-        expansion_prefix: Base URL for this dataset's application, used for expanding
-            link_internal fields. Ignored for link_external fields, so it's safe to omit
-            (defaults to "") for datasets with no link_internal columns.
-        force_link_text: Explicit per-column override: always return the resolved link_text
-            instead of the default resolved link_url.
+        datasets: Dictionary mapping dataset names to DataFrames. Must hold exactly "ui_config"
+            and one other entry, the dataset's own JSON source.
+        required_input: Required datasets and columns, checked with
+            check_required_datasets_and_columns.
 
     Returns:
-        str | None: The flattened string value, or None if the export field is not
-        specified after value resolution.
-    """
-    row = value if isinstance(value, dict) else {}
-    link_url = (
-        row.get("link_url")
-        if row.get("link_url") is not None
-        else link_col.get("link_url")
-    )
-    link_text = (
-        row.get("link_text")
-        if row.get("link_text") is not None
-        else link_col.get("link_text")
-    )
+        tuple[pd.DataFrame, pd.DataFrame]: The ui_config DataFrame and the source DataFrame.
 
-    if force_link_text:
-        return link_text
-    if link_url is None:
-        return None
-    if link_col["type"] == "link_internal":
-        return expansion_prefix + link_url
-    return link_url
+    Raises:
+        ValueError: If datasets doesn't hold exactly "ui_config" and one other entry.
+        ValueError: If a required dataset or column is missing.
+    """
+    if "ui_config" not in datasets or len(datasets) != 2:
+        raise ValueError(
+            'transform_ct_to_csv requires exactly two datasets: "ui_config" and the dataset\'s '
+            f"own JSON source. Found: {sorted(datasets.keys())}."
+        )
+    check_required_datasets_and_columns(datasets, required_input)
+
+    source_key = next(key for key in datasets if key != "ui_config")
+    return datasets["ui_config"], datasets[source_key]
 
 
 def _matching_ui_config_entries(
@@ -265,36 +236,6 @@ def _check_link_params(
             "expansion_prefix was configured. A link_internal column's relative link_url can't "
             "be expanded into an absolute URL without one."
         )
-
-
-def _split_datasets(
-    datasets: dict[str, pd.DataFrame],
-    required_input: dict[str, list[str]],
-) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Splits the transform's inputs into ui_config and the source dataset.
-
-    Args:
-        datasets: Dictionary mapping dataset names to DataFrames. Must hold exactly "ui_config"
-            and one other entry, the dataset's own JSON source.
-        required_input: Required datasets and columns, checked with
-            check_required_datasets_and_columns.
-
-    Returns:
-        tuple[pd.DataFrame, pd.DataFrame]: The ui_config DataFrame and the source DataFrame.
-
-    Raises:
-        ValueError: If datasets doesn't hold exactly "ui_config" and one other entry.
-        ValueError: If a required dataset or column is missing.
-    """
-    if "ui_config" not in datasets or len(datasets) != 2:
-        raise ValueError(
-            'transform_ct_to_csv requires exactly two datasets: "ui_config" and the dataset\'s '
-            f"own JSON source. Found: {sorted(datasets.keys())}."
-        )
-    check_required_datasets_and_columns(datasets, required_input)
-
-    source_key = next(key for key in datasets if key != "ui_config")
-    return datasets["ui_config"], datasets[source_key]
 
 
 def _check_explode_params(
@@ -455,6 +396,65 @@ def _split_record(
         else:
             fixed_values[key] = value
     return fixed_values, columns_to_explode
+
+
+def flatten_link_field(
+    value: Any,
+    link_col: dict[str, Any],
+    expansion_prefix: str = "",
+    force_link_text: bool = False,
+) -> str | None:
+    """Flattens a link field into one string for CSV export.
+
+    What gets exported for a link column:
+
+        Is the column in link_text_fields (force_link_text)?
+        ├─ yes → link_text                              e.g. "See details"
+        └─ no  → link_url (None if there isn't one)
+                 ├─ link_internal → expansion_prefix + link_url
+                 │                  e.g. "https://modeladexplorer.org/" + "models/model-a"
+                 └─ link_external → link_url as-is
+                                    e.g. "https://www.jax.org/strain/000001"
+
+    Args:
+        value: The row's raw value for this field, which may include link_url, link_text,
+            both, or neither, including None, NaN, or any other non-dict type. Values specified
+            in the row data take precedence over values specified in ui_config; each subfield's
+            value is resolved independently.
+        link_col: This field's column definition in ui_config. Its type must be link_internal
+            or link_external, and it may declare a default link_url and link_text, used when
+            the row doesn't have one. If the type is link_internal, the resolved link_url is a
+            relative fragment that gets expansion_prefix prepended; if link_external, it's
+            already an absolute URL, exported as-is.
+        expansion_prefix: Base URL for this dataset's application, used for expanding
+            link_internal fields. Ignored for link_external fields, so it's safe to omit
+            (defaults to "") for datasets with no link_internal columns.
+        force_link_text: Explicit per-column override: always return the resolved link_text
+            instead of the default resolved link_url.
+
+    Returns:
+        str | None: The flattened string value, or None if the export field is not
+        specified after value resolution.
+    """
+    row = value if isinstance(value, dict) else {}
+    link_url = (
+        row.get("link_url")
+        if row.get("link_url") is not None
+        else link_col.get("link_url")
+    )
+    link_text = (
+        row.get("link_text")
+        if row.get("link_text") is not None
+        else link_col.get("link_text")
+    )
+
+    if force_link_text:
+        return link_text
+    if link_url is None:
+        return None
+    if link_col["type"] == "link_internal":
+        return expansion_prefix + link_url
+    return link_url
 
 
 def _explode_rows(
