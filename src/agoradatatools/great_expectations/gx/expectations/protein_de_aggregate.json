@@ -1,0 +1,513 @@
+{
+    "data_asset_type": null,
+    "expectation_suite_name": "protein_de_aggregate",
+    "expectations": [
+        {
+            "expectation_type": "expect_table_columns_to_match_set",
+            "kwargs": {
+                "column_set": [
+                    "ensembl_gene_id",
+                    "gene_symbol",
+                    "uniprotid",
+                    "unique_id",
+                    "display_symbol",
+                    "biodomains",
+                    "name",
+                    "matched_control",
+                    "model_group",
+                    "model_type",
+                    "tissue",
+                    "sex",
+                    "4 months",
+                    "12 months",
+                    "18 months",
+                    "24 months"
+                ],
+                "exact_match": true
+            },
+            "meta": {}
+        },
+        {
+            "expectation_type": "expect_column_values_to_be_of_type",
+            "kwargs": {
+                "column": "ensembl_gene_id",
+                "type_": "str"
+            },
+            "meta": {}
+        },
+        {
+            "expectation_type": "expect_column_values_to_not_be_null",
+            "kwargs": {
+                "column": "ensembl_gene_id"
+            },
+            "meta": {}
+        },
+        {
+            "expectation_type": "expect_column_values_to_match_regex",
+            "kwargs": {
+                "column": "ensembl_gene_id",
+                "regex": "^ENSMUSG[0-9]{11}$"
+            },
+            "meta": {}
+        },
+        {
+            "expectation_type": "expect_column_values_to_be_of_type",
+            "kwargs": {
+                "column": "gene_symbol",
+                "type_": "str"
+            },
+            "meta": {}
+        },
+        {
+            "expectation_type": "expect_column_values_to_not_be_null",
+            "kwargs": {
+                "column": "gene_symbol"
+            },
+            "meta": {}
+        },
+        {
+            "expectation_type": "expect_column_values_to_be_of_type",
+            "kwargs": {
+                "column": "uniprotid",
+                "type_": "str"
+            },
+            "meta": {}
+        },
+        {
+            "expectation_type": "expect_column_values_to_not_be_null",
+            "kwargs": {
+                "column": "uniprotid"
+            },
+            "meta": {}
+        },
+        {
+            "expectation_type": "expect_column_values_to_match_regex",
+            "kwargs": {
+                "column": "uniprotid",
+                "regex": "^[A-Z0-9]{6,10}(?:-[0-9]+)?$"
+            },
+            "meta": {}
+        },
+        {
+            "expectation_type": "expect_column_values_to_be_of_type",
+            "kwargs": {
+                "column": "unique_id",
+                "type_": "str"
+            },
+            "meta": {}
+        },
+        {
+            "expectation_type": "expect_column_values_to_not_be_null",
+            "kwargs": {
+                "column": "unique_id"
+            },
+            "meta": {}
+        },
+        {
+            "expectation_type": "expect_column_values_to_match_regex",
+            "kwargs": {
+                "column": "unique_id",
+                "regex": "^ENSMUSG[0-9]{11}[A-Z0-9]{6,10}(?:-[0-9]+)?$"
+            },
+            "meta": {}
+        },
+        {
+            "expectation_type": "expect_column_values_to_be_of_type",
+            "kwargs": {
+                "column": "display_symbol",
+                "type_": "str"
+            },
+            "meta": {}
+        },
+        {
+            "expectation_type": "expect_column_values_to_not_be_null",
+            "kwargs": {
+                "column": "display_symbol"
+            },
+            "meta": {}
+        },
+        {
+            "expectation_type": "expect_column_values_to_match_regex",
+            "kwargs": {
+                "column": "display_symbol",
+                "regex": "^.+ \\([A-Z0-9]{6,10}(?:-[0-9]+)?\\)$"
+            },
+            "meta": {}
+        },
+        {
+            "expectation_type": "expect_column_values_to_be_of_type",
+            "kwargs": {
+                "column": "biodomains",
+                "type_": "list"
+            },
+            "meta": {}
+        },
+        {
+            "expectation_type": "expect_column_values_to_not_be_null",
+            "kwargs": {
+                "column": "biodomains"
+            },
+            "meta": {}
+        },
+        {
+            "expectation_type": "expect_column_values_to_have_list_length_in_range",
+            "kwargs": {
+                "column": "biodomains",
+                "list_length_range": [
+                    0,
+                    19
+                ]
+            },
+            "meta": {}
+        },
+        {
+            "expectation_type": "expect_column_values_to_have_list_members_of_type",
+            "kwargs": {
+                "column": "biodomains",
+                "member_type": "str"
+            },
+            "meta": {}
+        },
+        {
+            "expectation_type": "expect_column_values_to_have_unique_list_members",
+            "kwargs": {
+                "column": "biodomains"
+            },
+            "meta": {}
+        },
+        {
+            "expectation_type": "expect_column_values_to_have_list_members",
+            "kwargs": {
+                "column": "biodomains",
+                "list_members": [
+                    "APP Metabolism",
+                    "Apoptosis",
+                    "Autophagy",
+                    "Cell Cycle",
+                    "DNA Repair",
+                    "Endolysosome",
+                    "Epigenetic",
+                    "Immune Response",
+                    "Lipid Metabolism",
+                    "Metal Binding and Homeostasis",
+                    "Mitochondrial Metabolism",
+                    "Myelination",
+                    "Oxidative Stress",
+                    "Proteostasis",
+                    "RNA Spliceosome",
+                    "Structural Stabilization",
+                    "Synapse",
+                    "Tau Homeostasis",
+                    "Vasculature"
+                ]
+            },
+            "meta": {}
+        },
+        {
+            "expectation_type": "expect_column_values_to_match_json_schema",
+            "kwargs": {
+                "column": "name",
+                "json_schema": {
+                    "$id": "https://github.com/Sage-Bionetworks/agora-data-tools/src/agoradatatools/great_expectations/gx/json_schemas/protein_de_aggregate/name_schema.json",
+                    "$schema": "https://json-schema.org/draft/2019-09/schema",
+                    "additionalProperties": false,
+                    "properties": {
+                        "link_text": {
+                            "minLength": 1,
+                            "type": "string"
+                        },
+                        "link_url": {
+                            "pattern": "^models/",
+                            "type": "string"
+                        }
+                    },
+                    "required": [
+                        "link_url",
+                        "link_text"
+                    ],
+                    "type": "object"
+                }
+            },
+            "meta": {}
+        },
+        {
+            "expectation_type": "expect_column_values_to_be_of_type",
+            "kwargs": {
+                "column": "matched_control",
+                "type_": "str"
+            },
+            "meta": {}
+        },
+        {
+            "expectation_type": "expect_column_values_to_not_be_null",
+            "kwargs": {
+                "column": "matched_control"
+            },
+            "meta": {}
+        },
+        {
+            "expectation_type": "expect_column_values_to_be_in_set",
+            "kwargs": {
+                "column": "matched_control",
+                "value_set": [
+                    "LOAD1"
+                ]
+            },
+            "meta": {}
+        },
+        {
+            "expectation_type": "expect_column_values_to_be_of_type",
+            "kwargs": {
+                "column": "model_group",
+                "type_": "str"
+            },
+            "meta": {}
+        },
+        {
+            "expectation_type": "expect_column_values_to_not_be_null",
+            "kwargs": {
+                "column": "model_group"
+            },
+            "meta": {}
+        },
+        {
+            "expectation_type": "expect_column_values_to_be_in_set",
+            "kwargs": {
+                "column": "model_group",
+                "value_set": [
+                    "LOAD2"
+                ]
+            },
+            "meta": {}
+        },
+        {
+            "expectation_type": "expect_column_values_to_be_of_type",
+            "kwargs": {
+                "column": "model_type",
+                "type_": "str"
+            },
+            "meta": {}
+        },
+        {
+            "expectation_type": "expect_column_values_to_not_be_null",
+            "kwargs": {
+                "column": "model_type"
+            },
+            "meta": {}
+        },
+        {
+            "expectation_type": "expect_column_values_to_be_in_set",
+            "kwargs": {
+                "column": "model_type",
+                "value_set": [
+                    "Late Onset AD"
+                ]
+            },
+            "meta": {}
+        },
+        {
+            "expectation_type": "expect_column_values_to_be_of_type",
+            "kwargs": {
+                "column": "tissue",
+                "type_": "str"
+            },
+            "meta": {}
+        },
+        {
+            "expectation_type": "expect_column_values_to_not_be_null",
+            "kwargs": {
+                "column": "tissue"
+            },
+            "meta": {}
+        },
+        {
+            "expectation_type": "expect_column_values_to_be_in_set",
+            "kwargs": {
+                "column": "tissue",
+                "value_set": [
+                    "Hemibrain"
+                ]
+            },
+            "meta": {}
+        },
+        {
+            "expectation_type": "expect_column_values_to_be_of_type",
+            "kwargs": {
+                "column": "sex",
+                "type_": "str"
+            },
+            "meta": {}
+        },
+        {
+            "expectation_type": "expect_column_values_to_not_be_null",
+            "kwargs": {
+                "column": "sex"
+            },
+            "meta": {}
+        },
+        {
+            "expectation_type": "expect_column_values_to_be_in_set",
+            "kwargs": {
+                "column": "sex",
+                "value_set": [
+                    "Female",
+                    "Male"
+                ]
+            },
+            "meta": {}
+        },
+        {
+            "expectation_type": "expect_column_values_to_match_json_schema",
+            "kwargs": {
+                "column": "4 months",
+                "json_schema": {
+                    "$id": "https://github.com/Sage-Bionetworks/agora-data-tools/src/agoradatatools/great_expectations/gx/json_schemas/protein_de_aggregate/age_entry_schema.json",
+                    "$schema": "https://json-schema.org/draft/2019-09/schema",
+                    "oneOf": [
+                        {
+                            "type": "null"
+                        },
+                        {
+                            "additionalProperties": false,
+                            "properties": {
+                                "adj_p_val": {
+                                    "maximum": 1,
+                                    "minimum": 0,
+                                    "type": "number"
+                                },
+                                "log2_fc": {
+                                    "type": "number"
+                                }
+                            },
+                            "required": [
+                                "log2_fc",
+                                "adj_p_val"
+                            ],
+                            "type": "object"
+                        }
+                    ]
+                }
+            },
+            "meta": {}
+        },
+        {
+            "expectation_type": "expect_column_values_to_match_json_schema",
+            "kwargs": {
+                "column": "12 months",
+                "json_schema": {
+                    "$id": "https://github.com/Sage-Bionetworks/agora-data-tools/src/agoradatatools/great_expectations/gx/json_schemas/protein_de_aggregate/age_entry_schema.json",
+                    "$schema": "https://json-schema.org/draft/2019-09/schema",
+                    "oneOf": [
+                        {
+                            "type": "null"
+                        },
+                        {
+                            "additionalProperties": false,
+                            "properties": {
+                                "adj_p_val": {
+                                    "maximum": 1,
+                                    "minimum": 0,
+                                    "type": "number"
+                                },
+                                "log2_fc": {
+                                    "type": "number"
+                                }
+                            },
+                            "required": [
+                                "log2_fc",
+                                "adj_p_val"
+                            ],
+                            "type": "object"
+                        }
+                    ]
+                }
+            },
+            "meta": {}
+        },
+        {
+            "expectation_type": "expect_column_values_to_match_json_schema",
+            "kwargs": {
+                "column": "18 months",
+                "json_schema": {
+                    "$id": "https://github.com/Sage-Bionetworks/agora-data-tools/src/agoradatatools/great_expectations/gx/json_schemas/protein_de_aggregate/age_entry_schema.json",
+                    "$schema": "https://json-schema.org/draft/2019-09/schema",
+                    "oneOf": [
+                        {
+                            "type": "null"
+                        },
+                        {
+                            "additionalProperties": false,
+                            "properties": {
+                                "adj_p_val": {
+                                    "maximum": 1,
+                                    "minimum": 0,
+                                    "type": "number"
+                                },
+                                "log2_fc": {
+                                    "type": "number"
+                                }
+                            },
+                            "required": [
+                                "log2_fc",
+                                "adj_p_val"
+                            ],
+                            "type": "object"
+                        }
+                    ]
+                }
+            },
+            "meta": {}
+        },
+        {
+            "expectation_type": "expect_column_values_to_match_json_schema",
+            "kwargs": {
+                "column": "24 months",
+                "json_schema": {
+                    "$id": "https://github.com/Sage-Bionetworks/agora-data-tools/src/agoradatatools/great_expectations/gx/json_schemas/protein_de_aggregate/age_entry_schema.json",
+                    "$schema": "https://json-schema.org/draft/2019-09/schema",
+                    "oneOf": [
+                        {
+                            "type": "null"
+                        },
+                        {
+                            "additionalProperties": false,
+                            "properties": {
+                                "adj_p_val": {
+                                    "maximum": 1,
+                                    "minimum": 0,
+                                    "type": "number"
+                                },
+                                "log2_fc": {
+                                    "type": "number"
+                                }
+                            },
+                            "required": [
+                                "log2_fc",
+                                "adj_p_val"
+                            ],
+                            "type": "object"
+                        }
+                    ]
+                }
+            },
+            "meta": {}
+        },
+        {
+            "expectation_type": "expect_compound_columns_to_be_unique",
+            "kwargs": {
+                "column_list": [
+                    "ensembl_gene_id",
+                    "uniprotid",
+                    "name",
+                    "tissue",
+                    "sex"
+                ]
+            },
+            "meta": {}
+        }
+    ],
+    "ge_cloud_id": null,
+    "meta": {
+        "great_expectations_version": "0.18.1"
+    }
+}

@@ -273,7 +273,9 @@ class TestGreatExpectationsRunner:
         ) as patch_convert_nested_columns_to_json, patch.object(
             self.good_runner, "get_results_path", return_value="test_path"
         ) as patch_get_results_path, patch.object(
-            self.good_runner, "write_report_to_staging", return_value=None
+            self.good_runner,
+            "write_report_to_staging",
+            return_value="test_staging/gx_reports/metabolomics.html",
         ) as patch_write_report_to_staging, patch.object(
             self.good_runner, "upload_results_file_to_synapse", return_value=None
         ) as patch_upload_results_file_to_synapse, patch.object(
@@ -290,6 +292,86 @@ class TestGreatExpectationsRunner:
                 self.good_runner.dataset_path, dtype=False
             )
             patch_convert_nested_columns_to_json.assert_called_once()
+            patch_checkpoint_run.assert_called_once()
+            patch_get_results_path.assert_called_once()
+            patch_write_report_to_staging.assert_called_once_with("test_path")
+            patch_upload_results_file_to_synapse.assert_called_once_with("test_path")
+            patch_set_warnings_and_failures.assert_called_once_with(
+                patch_checkpoint_run.return_value
+            )
+
+    def test_run_without_upload_folder_writes_report_locally_only(self):
+        """With no upload_folder, run() writes the report to staging and uploads nothing."""
+        # GIVEN a runner with no upload folder and no Synapse client
+        self.good_runner.upload_folder = None
+        self.good_runner.syn = None
+        with patch.object(
+            self.good_runner, "check_if_expectation_suite_exists", return_value=True
+        ), patch.object(pd, "read_json", return_value=pd.DataFrame()), patch.object(
+            self.good_runner, "get_results_path", return_value="test_path"
+        ), patch.object(
+            self.good_runner,
+            "write_report_to_staging",
+            return_value="test_staging/gx_reports/metabolomics.html",
+        ) as patch_write_report_to_staging, patch.object(
+            self.good_runner, "upload_results_file_to_synapse"
+        ) as patch_upload_results_file_to_synapse, patch.object(
+            Checkpoint, "run", return_value=self.passed_checkpoint_result
+        ), patch.object(
+            self.good_runner, "set_warnings_and_failures"
+        ):
+            # WHEN the runner is run
+            self.good_runner.run()
+
+        # THEN the report is only written locally
+        patch_write_report_to_staging.assert_called_once_with("test_path")
+        patch_upload_results_file_to_synapse.assert_not_called()
+
+    def test_run_when_expectation_suite_exists_and_dataset_path_is_csv(
+        self,
+    ):
+        """`run()` branches on `dataset_path`'s extension to decide how to load the dataset --
+        this is our own dispatch logic, not something GX itself is aware of. The `.csv` branch
+        must use `pd.read_csv` (not `pd.read_json`) and must never call
+        `convert_nested_columns_to_json`, since CSV output has already been fully flattened by
+        `df_to_csv()` before being written (list values comma-joined, link fields collapsed to a
+        single string) -- there's nothing nested left to convert. `nested_columns` is deliberately
+        set here to confirm the CSV branch ignores it even if a dataset's config mistakenly sets
+        `gx_nested_columns` (a setting intended only for JSON datasets).
+
+        The dataset_path below is never actually read from disk -- `pd.read_csv` is mocked below,
+        so this is just a placeholder string exercising the `.csv`-suffix branch.
+        """
+        self.good_runner.dataset_path = "./not_a_real_file.csv"
+        with patch.object(
+            self.good_runner, "check_if_expectation_suite_exists", return_value=True
+        ) as patch_check_if_expectation_suite_exists, patch.object(
+            pd, "read_csv", return_value=pd.DataFrame()
+        ) as patch_read_csv, patch.object(
+            pd, "read_json", return_value=pd.DataFrame()
+        ) as patch_read_json, patch.object(
+            self.good_runner,
+            "convert_nested_columns_to_json",
+            return_value=pd.DataFrame(),
+        ) as patch_convert_nested_columns_to_json, patch.object(
+            self.good_runner, "get_results_path", return_value="test_path"
+        ) as patch_get_results_path, patch.object(
+            self.good_runner, "write_report_to_staging", return_value=None
+        ) as patch_write_report_to_staging, patch.object(
+            self.good_runner, "upload_results_file_to_synapse", return_value=None
+        ) as patch_upload_results_file_to_synapse, patch.object(
+            Checkpoint,
+            "run",
+            return_value=self.passed_checkpoint_result,
+        ) as patch_checkpoint_run, patch.object(
+            self.good_runner, "set_warnings_and_failures"
+        ) as patch_set_warnings_and_failures:
+            self.good_runner.nested_columns = ["a"]
+            self.good_runner.run()
+            patch_check_if_expectation_suite_exists.assert_called_once()
+            patch_read_csv.assert_called_once_with(self.good_runner.dataset_path)
+            patch_read_json.assert_not_called()
+            patch_convert_nested_columns_to_json.assert_not_called()
             patch_checkpoint_run.assert_called_once()
             patch_get_results_path.assert_called_once()
             patch_write_report_to_staging.assert_called_once_with("test_path")

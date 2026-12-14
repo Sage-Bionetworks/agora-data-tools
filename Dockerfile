@@ -10,4 +10,5 @@ WORKDIR /agora-data-tools
 
 COPY . .
 
-RUN pip install --no-cache-dir .
+RUN pip install --no-cache-dir pipenv==2026.11.0 && \
+    pipenv install --system --deploy
