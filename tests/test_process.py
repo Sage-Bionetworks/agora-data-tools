@@ -2065,6 +2065,41 @@ class TestProcessAllFiles:
             skip_gx=False,
         )
 
+    def test_process_all_files_rejects_unexpanded_folders(
+        self, syn: synapseclient.Synapse
+    ) -> None:
+        """adt process fails before download if the config still has a folders key."""
+        self.patch_get_config.return_value = {
+            "destination": "destination",
+            "gx_folder": GX_FOLDER,
+            "gx_table": "syn321",
+            "staging_path": STAGING_PATH,
+            "datasets": [
+                {"keep": {"files": []}},
+                {
+                    "needs_expand": {
+                        "files": [],
+                        "folders": [
+                            {
+                                "name": "results_file",
+                                "id": "synFOLDER",
+                                "format": "tsv",
+                            }
+                        ],
+                    }
+                },
+            ],
+        }
+        with pytest.raises(ValueError, match="adt expand"):
+            process.process_all_files(
+                syn=syn,
+                config_path=self.config_path,
+                platform=Platform.LOCAL,
+                upload=False,
+            )
+        self.patch_create_temp_location.assert_not_called()
+        self.patch_process_dataset.assert_not_called()
+
 
 class TestProcessCLI:
     """Tests for the `process` CLI command"""
