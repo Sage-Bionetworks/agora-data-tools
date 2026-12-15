@@ -786,6 +786,17 @@ class TestProcessDataset:
         }
     }
 
+    dataset_object_gx_suite = {
+        "neuropath_corr": {
+            "files": [{"name": "test_file_1", "id": "syn1111111", "format": "csv"}],
+            "final_format": "json",
+            "provenance": ["syn1111111"],
+            "destination": "syn1111113",
+            "gx_enabled": True,
+            "gx_suite": "shared_suite",
+        }
+    }
+
     dataset_object_gx_disabled = {
         "neuropath_corr": {
             "files": [{"name": "test_file_1", "id": "syn1111111", "format": "csv"}],
@@ -1196,6 +1207,44 @@ class TestProcessDataset:
             destination=self.dataset_object["neuropath_corr"]["destination"],
             syn=syn,
         )
+
+    def test_process_dataset_gx_suite_defaults_to_dataset_name(
+        self, syn: synapseclient.Synapse
+    ):
+        """When `gx_suite` is omitted, the expectation suite name should default to the
+        dataset's own name, preserving today's behavior for every existing dataset."""
+        with patch.object(process, "GreatExpectationsRunner") as mock_gx_runner_cls:
+            process.process_dataset(
+                dataset_obj=self.dataset_object_gx_enabled,
+                staging_path=STAGING_PATH,
+                gx_folder=GX_FOLDER,
+                syn=syn,
+                upload=True,
+            )
+        assert (
+            mock_gx_runner_cls.call_args.kwargs["expectation_suite_name"]
+            == "neuropath_corr"
+        )
+
+    def test_process_dataset_gx_suite_overrides_dataset_name(
+        self, syn: synapseclient.Synapse
+    ):
+        """An explicitly configured `gx_suite` should be passed through as the expectation
+        suite name, letting a dataset validate against a suite named differently from
+        itself."""
+        with patch.object(process, "GreatExpectationsRunner") as mock_gx_runner_cls:
+            process.process_dataset(
+                dataset_obj=self.dataset_object_gx_suite,
+                staging_path=STAGING_PATH,
+                gx_folder=GX_FOLDER,
+                syn=syn,
+                upload=True,
+            )
+        assert (
+            mock_gx_runner_cls.call_args.kwargs["expectation_suite_name"]
+            == "shared_suite"
+        )
+        assert mock_gx_runner_cls.call_args.kwargs["dataset_name"] == "neuropath_corr"
 
     def test_process_dataset_passes_gx_nested_columns_to_runner(
         self, syn: synapseclient.Synapse
@@ -2245,6 +2294,7 @@ class TestValidateCLI:
             staging_path=process.DEFAULT_STAGING_PATH,
             upload_folder=None,
             nested_columns=None,
+            expectation_suite_name="model_details",
         )
         self.mock_runner.run.assert_called_once()
 
@@ -2254,9 +2304,11 @@ class TestValidateCLI:
             process.app, ["validate", str(self.data_file), "--suite", "other_suite"]
         )
 
-        # THEN that suite is used
+        # THEN that suite is used, and the dataset is still named after the file
         assert result.exit_code == 0
-        assert self.mock_runner_cls.call_args.kwargs["dataset_name"] == "other_suite"
+        kwargs = self.mock_runner_cls.call_args.kwargs
+        assert kwargs["expectation_suite_name"] == "other_suite"
+        assert kwargs["dataset_name"] == "model_details"
 
     def test_config_supplies_nested_columns_and_staging_path(self) -> None:
         # GIVEN a config that defines the dataset's gx_nested_columns and a staging path
@@ -2277,17 +2329,90 @@ class TestValidateCLI:
         assert kwargs["nested_columns"] == ["biomarkers"]
         assert kwargs["staging_path"] == "./staging/model_ad"
 
-    def test_suite_and_config_together(self) -> None:
-        # GIVEN a config with datasets named after both the file and the requested suite
+    def test_config_gx_suite_is_used(self) -> None:
+        # GIVEN a config whose dataset sets gx_suite
         config = {
-            "staging_path": "./staging/model_ad",
             "datasets": [
-                {"model_details": {"gx_nested_columns": ["biomarkers"]}},
-                {"model_overview": {"gx_nested_columns": ["columns"]}},
+                {
+                    "model_details": {
+                        "gx_suite": "shared_suite",
+                        "gx_nested_columns": ["biomarkers"],
+                    }
+                }
             ],
         }
         with patch.object(utils, "_get_config", return_value=config):
-            # WHEN validate is invoked on model_details.json with both --suite and --config
+            # WHEN validate is invoked with --config and no --suite
+            result = self.runner.invoke(
+                process.app,
+                ["validate", str(self.data_file), "--config", "path/to/config"],
+            )
+
+        # THEN the configured suite is used for the dataset named after the file
+        assert result.exit_code == 0
+        kwargs = self.mock_runner_cls.call_args.kwargs
+        assert kwargs["dataset_name"] == "model_details"
+        assert kwargs["expectation_suite_name"] == "shared_suite"
+        assert kwargs["nested_columns"] == ["biomarkers"]
+
+    def test_config_without_gx_suite_defaults_to_file_name(self) -> None:
+        # GIVEN a config whose dataset doesn't set gx_suite
+        config = {"datasets": [{"model_details": {}}]}
+        with patch.object(utils, "_get_config", return_value=config):
+            # WHEN validate is invoked with --config and no --suite
+            result = self.runner.invoke(
+                process.app,
+                ["validate", str(self.data_file), "--config", "path/to/config"],
+            )
+
+        # THEN the suite named like the file is used
+        assert result.exit_code == 0
+        assert (
+            self.mock_runner_cls.call_args.kwargs["expectation_suite_name"]
+            == "model_details"
+        )
+
+    def test_suite_option_overrides_config_gx_suite(self) -> None:
+        # GIVEN a config whose dataset sets gx_suite
+        config = {
+            "staging_path": "./staging/model_ad",
+            "datasets": [
+                {
+                    "model_details": {
+                        "gx_suite": "shared_suite",
+                        "gx_nested_columns": ["biomarkers"],
+                    }
+                }
+            ],
+        }
+        with patch.object(utils, "_get_config", return_value=config):
+            # WHEN validate is invoked with both --suite and --config
+            result = self.runner.invoke(
+                process.app,
+                [
+                    "validate",
+                    str(self.data_file),
+                    "--suite",
+                    "other_suite",
+                    "--config",
+                    "path/to/config",
+                ],
+            )
+
+        # THEN --suite wins, and the nested columns and staging path still come from the file's dataset
+        assert result.exit_code == 0
+        kwargs = self.mock_runner_cls.call_args.kwargs
+        assert kwargs["dataset_name"] == "model_details"
+        assert kwargs["expectation_suite_name"] == "other_suite"
+        assert kwargs["nested_columns"] == ["biomarkers"]
+        assert kwargs["staging_path"] == "./staging/model_ad"
+        self.mock_runner.run.assert_called_once()
+
+    def test_config_lookup_uses_file_name_not_suite(self) -> None:
+        # GIVEN a config with a dataset named like the --suite value but not like the file
+        config = {"datasets": [{"model_overview": {}}]}
+        with patch.object(utils, "_get_config", return_value=config):
+            # WHEN validate is invoked on model_details.json with --suite model_overview and --config
             result = self.runner.invoke(
                 process.app,
                 [
@@ -2300,13 +2425,9 @@ class TestValidateCLI:
                 ],
             )
 
-        # THEN it succeeds, and the suite and nested columns come from --suite's dataset, not the file name's
-        assert result.exit_code == 0
-        kwargs = self.mock_runner_cls.call_args.kwargs
-        assert kwargs["dataset_name"] == "model_overview"
-        assert kwargs["nested_columns"] == ["columns"]
-        assert kwargs["staging_path"] == "./staging/model_ad"
-        self.mock_runner.run.assert_called_once()
+        # THEN the file's dataset isn't found, so it exits with a usage error before running GX
+        assert result.exit_code == 2
+        self.mock_runner_cls.assert_not_called()
 
     def test_dataset_missing_from_config_is_rejected(self) -> None:
         # GIVEN a config without the dataset
