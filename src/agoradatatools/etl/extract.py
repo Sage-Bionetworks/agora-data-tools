@@ -1,3 +1,6 @@
+import logging
+from pathlib import Path
+
 import pandas as pd
 import synapseclient
 import yaml
@@ -6,19 +9,26 @@ from synapseclient.models import query
 
 from agoradatatools.etl.utils import to_async
 
+logger = logging.getLogger(__name__)
+
 
 def get_entity_as_df(
-    syn_id: str, source: str, syn: synapseclient.Synapse
+    syn_id: str,
+    source: str,
+    syn: synapseclient.Synapse,
+    auto_delete: bool = False,
 ) -> pd.DataFrame:
     """
     1. Creates and logs into synapseclient session (if not provided)
     2. Gets synapse entity from id string (and version number if provided)
     3. Converts data source to pd.Dataframe
+    4. If auto_delete, unlinks the local download (tables have no local file)
 
     Args:
         syn_id (str): Synapse ID of entity to be loaded to df
         source (str): the source of the data to be loaded to df
         syn (synapseclient.Synapse): synapseclient.Synapse session object.
+        auto_delete (bool): If True, delete the local download after reading.
 
     Returns:
         pd.DataFrame: data frame generated from data source provided
@@ -44,6 +54,16 @@ def get_entity_as_df(
         dataset = read_yaml_into_df(yaml_path=entity.path)
     else:
         raise ValueError("File type not supported.")
+
+    if auto_delete:
+        path = None if source == "table" else getattr(entity, "path", None)
+        if path:
+            try:
+                Path(path).unlink()
+            except OSError as exc:
+                logger.warning("Failed to delete %s: %s", path, exc)
+        else:
+            logger.info("No local file to delete for %s", syn_id)
 
     return dataset
 
