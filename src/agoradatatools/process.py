@@ -757,8 +757,8 @@ suite_opt = Option(
     None,
     "--suite",
     help="Name of the GX expectation suite to validate against. (Optional, defaults to the dataset's `gx_suite` "
-    "when --config is given and sets one, otherwise to the file name without its extension, which is the dataset "
-    "name for files written by `adt process`.)",
+    "when --config is given and the dataset's config has `gx_suite`, otherwise to the file name without its " 
+    "extension, which is the dataset name for files written by `adt process`.)",
     show_default=False,
 )
 validate_config_opt = Option(
@@ -785,7 +785,8 @@ def validate_file(
     Args:
         file_path (Path): Path to the processed data file to validate.
         suite (str | None): Name of the GX expectation suite. Defaults to the dataset's `gx_suite` when
-            `config_path` is given and sets one, otherwise to the file name without its extension.
+            `config_path` is given and the dataset's config has `gx_suite`, otherwise to the file name 
+            without its extension.
         config_path (str | None): Path to the configuration file, used to look up `gx_nested_columns`,
             `gx_suite` and `staging_path` for the dataset named like the file.
     """
