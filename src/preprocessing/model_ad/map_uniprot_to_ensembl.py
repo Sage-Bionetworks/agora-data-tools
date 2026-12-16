@@ -300,9 +300,7 @@ def map_accessions(
     """
 
     if upload_to_synapse and upload_synid is None:
-        raise ValueError(
-            "upload_synid must be provided if upload_to_synapse is True"
-        )
+        raise ValueError("upload_synid must be provided if upload_to_synapse is True")
 
     syn = synapseclient.Synapse()
     syn.login(silent=True)
