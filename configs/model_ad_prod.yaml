@@ -70,6 +70,7 @@ datasets:
       files:
         - <<: *model_metadata
         - <<: *model_genetic_modifications
+        - <<: *genotype_label_map
         - <<: *pathology
         - <<: *biomarkers
         - <<: *immunohisto_measure_order
