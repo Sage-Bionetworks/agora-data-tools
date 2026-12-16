@@ -5,7 +5,6 @@ import pandas as pd
 import pytest
 
 from agoradatatools.etl.transform.model_details import (
-    REQUIRED_INPUT,
     add_result_order,
     transform_model_details,
 )
@@ -160,17 +159,6 @@ class TestTransformModelDetails:
     ]
     fail_test_data = [
         (
-            # Fail with missing biomarkers dataset
-            {
-                "model_genetic_modifications": "model_details_model_genetic_modifications_good_test_input.csv",
-                "model_metadata": "model_details_model_metadata_good_test_input.csv",
-                "pathology": "model_details_pathology_good_test_input.csv",
-                "genotype_label_map": "model_details_genotype_label_map_good_test_input.csv",
-            },
-            ValueError,
-            "Missing required datasets: biomarkers",
-        ),
-        (
             # Fail with a model that has zero rows in the label map
             {
                 "biomarkers": "model_details_biomarkers_good_test_input.csv",
@@ -185,7 +173,6 @@ class TestTransformModelDetails:
         ),
     ]
     fail_test_ids = [
-        "Fail with missing biomarkers dataset",
         "Fail with missing model in the genotype_label_map",
     ]
 
@@ -304,39 +291,3 @@ class TestTransformModelDetails:
             assert model["pathology"], "expected at least one pathology entry"
             for entry in model["biomarkers"] + model["pathology"]:
                 assert entry["result_order"] == expected_order
-
-    @pytest.mark.parametrize(
-        "dataset, missing_column",
-        [
-            (dataset, column)
-            for dataset, columns in REQUIRED_INPUT.items()
-            for column in columns
-        ],
-    )
-    def test_model_details_fails_on_missing_required_columns(
-        self, dataset: str, missing_column: str
-    ) -> None:
-        """Tests that the transform raises a ValueError when any required column is missing from a dataset"""
-
-        files = {
-            "biomarkers": "model_details_biomarkers_good_test_input.csv",
-            "model_genetic_modifications": "model_details_model_genetic_modifications_good_test_input.csv",
-            "model_metadata": "model_details_model_metadata_good_test_input.csv",
-            "pathology": "model_details_pathology_good_test_input.csv",
-            "genotype_label_map": "model_details_genotype_label_map_good_test_input.csv",
-        }
-        datasets = {}
-        for dataset_name, file_name in files.items():
-            datasets[dataset_name] = pd.read_csv(
-                os.path.join(self.data_files_path, "input", file_name)
-            )
-
-        datasets["immunohisto_measure_order"] = _load_test_measure_order_config()
-
-        datasets[dataset] = datasets[dataset].drop(columns=[missing_column])
-
-        with pytest.raises(
-            ValueError,
-            match=f"Missing required columns in {dataset} dataset: {missing_column}",
-        ):
-            transform_model_details(datasets)

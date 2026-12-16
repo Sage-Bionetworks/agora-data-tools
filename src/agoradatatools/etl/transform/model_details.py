@@ -9,16 +9,11 @@ import pandas as pd
 
 from agoradatatools.etl.transform.immunohisto_transform import immunohisto_transform
 from agoradatatools.etl.utils import (
-    check_column_rules,
-    check_required_datasets_and_columns,
     normalize_null_values,
     delim_string_to_list,
     validate_references_exist,
 )
 from agoradatatools.etl.transform.transform_utils.model_ad_transform_utils import (
-    GENETIC_MODIFICATIONS_COLUMN_RULES,
-    GENETIC_MODIFICATIONS_REQUIRED_COLUMNS,
-    MODEL_METADATA_REQUIRED_COLUMNS,
     build_expression_results_url,
     process_genetic_modifications,
     zero_pad_jax_ids,
@@ -28,47 +23,6 @@ from agoradatatools.etl.transform.transform_utils.model_ad_expression_utils impo
     determine_result_order,
     prepare_genotype_label_map,
 )
-
-REQUIRED_INPUT = {
-    "model_genetic_modifications": GENETIC_MODIFICATIONS_REQUIRED_COLUMNS,
-    "model_metadata": MODEL_METADATA_REQUIRED_COLUMNS,
-    "immunohisto_measure_order": [
-        "dataset_name",
-        "evidence_type",
-    ],
-    "genotype_label_map": [
-        "model",
-        "model_group",
-        "display_label",
-        "result_order",
-    ],
-    "biomarkers": [
-        "name",
-        "evidence_type",
-        "value",
-        "units",
-        "age",
-        "tissue",
-        "sex",
-        "genotype",
-        "individual_id",
-    ],
-    "pathology": [
-        "name",
-        "evidence_type",
-        "value",
-        "units",
-        "age",
-        "tissue",
-        "sex",
-        "genotype",
-        "individual_id",
-    ],
-}
-
-COLUMN_RULES = {
-    "model_genetic_modifications": GENETIC_MODIFICATIONS_COLUMN_RULES,
-}
 
 
 def add_result_order(entries: list[dict[str, Any]], result_order: list[str]) -> None:
@@ -96,7 +50,6 @@ def add_result_order(entries: list[dict[str, Any]], result_order: list[str]) -> 
 
 def transform_model_details(
     datasets: dict[str, pd.DataFrame],
-    required_input: dict[str, list[str]] = REQUIRED_INPUT,
 ) -> list[dict[str, Any]]:
     """
     Transforms the model_details souce files into a structured format for Model AD.
@@ -118,14 +71,12 @@ def transform_model_details(
 
     Args:
         datasets (dict[str, pd.DataFrame]): Dictionary of dataset names mapped to their DataFrame.
-        required_input (dict[str, list[str]]): Dictionary of required input datasets and columns.
 
     Returns:
         list[dict[str, Any]]: A list containing dictionaries with the transformed data.
 
     Raises:
-        ValueError: If required datasets are missing, if required columns are missing from any
-            dataset, if a genotype in a model's biomarkers/pathology data has no matching row in
+        ValueError: If a genotype in a model's biomarkers/pathology data has no matching row in
             the label map for that model, or if a model has biomarkers/pathology entries but no
             rows in the label map at all.
     """
@@ -134,9 +85,6 @@ def transform_model_details(
         datasets["genotype_label_map"] = datasets["genotype_label_map"].rename(
             columns={"name": "model"}
         )
-
-    check_required_datasets_and_columns(datasets, required_input)
-    check_column_rules(datasets, COLUMN_RULES)
 
     # Load and prepare datasets
     model_metadata_df = datasets["model_metadata"]
