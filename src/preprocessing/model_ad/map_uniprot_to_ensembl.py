@@ -298,6 +298,12 @@ def map_accessions(
     Returns:
         None
     """
+
+    if upload_to_synapse and upload_synid is None:
+        raise ValueError(
+            "upload_synid must be provided if upload_to_synapse is True"
+        )
+
     syn = synapseclient.Synapse()
     syn.login(silent=True)
 
@@ -340,11 +346,6 @@ def map_accessions(
     )
 
     if upload_to_synapse:
-        if upload_synid is None:
-            raise ValueError(
-                "upload_synid must be provided if upload_to_synapse is True"
-            )
-
         provenance = [file["id"] for file in proteomics_files]
         syn_file = load.load(
             output_file, provenance=provenance, destination=upload_synid, syn=syn
