@@ -59,6 +59,20 @@
 #   ]
 # }
 
+# Assumes the working directory is the main agora-data-tools folder
+source("data_analysis/setup_synapser.R")
+setup_synapser()
+
+if (!require("tidyverse", quietly = TRUE)) {
+  install.packages("tidyverse")
+}
+if (!require("BiocManager", quietly = TRUE)) {
+  install.packages("BiocManager")
+}
+if (!require("rtracklayer", quietly = TRUE)) {
+  BiocManager::install("rtracklayer")
+}
+
 library(rtracklayer)
 library(dplyr)
 library(stringr)
@@ -129,13 +143,9 @@ id_map_file <- synGet(id_map_synid, downloadLocation = dir_input)$path
 
 # 2. Download eQTL subclass results files --------------------------------------
 
-# Only download and read the files that end in "with_pvalue_filter"
-all_files <- synGetChildren("syn78321269", includeTypes = list("file"))$asList()
-file_names <- sapply(all_files, "[[", "name")
-ids <- sapply(all_files[grepl("_with_pvalue_filter", all_files)], "[[", "id")
-
-# Check: 1/3 of the files in 'all_files' should be 'with_pvalue_filter' files.
-stopifnot(length(ids) == length(all_files) / 3)
+# Get info about the files in the results folder
+all_files <- synGetChildren("syn78770548", includeTypes = list("file"))$asList()
+ids <- sapply(all_files, "[[", "id")
 
 # This will take several minutes: there are ~500 files to download. Each file
 # has different subsets of all possible variants, so we need to read every file
@@ -143,19 +153,19 @@ stopifnot(length(ids) == length(all_files) / 3)
 results_files <- lapply(ids, synGet, downloadLocation = dir_input)
 file_paths <- sapply(results_files, "[[", "path")
 
-chromosomes <- str_extract(file_paths, "chr[0-9]+") |> unique()
+chromosomes <- str_extract(file_paths, "chr[0-9]+") |> unique() |> sort()
 
 # To reduce memory usage, we read the files for one chromosome at a time and
 # subset to unique values before moving to the next chromosome
-variants <- lapply(chromosomes, function(chr) {
-  print(str_glue("Extracting variants for {chr}"))
+variants <- lapply(chromosomes, function(chrom) {
+  print(str_glue("Extracting variants for {chrom}"))
 
-  chrom_files <- file_paths[grepl(str_glue("_{chr}_"), file_paths)]
+  chrom_files <- file_paths[grepl(str_glue("_{chrom}_"), file_paths)]
   chr_data <- lapply(chrom_files, function(file) {
-    # Files are g-zipped tsv files with no column header
-    data <- read.table(gzfile(file), sep = "\t") |>
-      select(V1:V4, V7)
-    colnames(data) <- c("chromosome", "start", "end", "variant_id", "gene_symbol")
+    # Files are gzipped tsv files. Some columns need to be renamed.
+    data <- read.table(gzfile(file), sep = "\t", header = TRUE) |>
+      select(chr, start, end, variant_id, target_gene) |>
+      dplyr::rename(chromosome = chr, gene_symbol = target_gene)
     return(data)
   })
 
