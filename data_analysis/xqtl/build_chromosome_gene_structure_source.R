@@ -60,7 +60,7 @@
 # }
 
 # Assumes the working directory is the main agora-data-tools folder
-source("data_analysis/setup_synapser.R")
+source(file.path("data_analysis", "setup_synapser.R"))
 setup_synapser()
 
 if (!require("tidyverse", quietly = TRUE)) {
