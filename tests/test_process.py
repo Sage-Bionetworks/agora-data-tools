@@ -1371,6 +1371,89 @@ class TestProcessDataset:
         self.patch_df_to_json.assert_not_called()
         self.patch_df_to_csv.assert_not_called()
 
+    def test_process_dataset_schema_key_selects_shared_spec(
+        self, syn: synapseclient.Synapse, monkeypatch: pytest.MonkeyPatch
+    ):
+        """schema selects the shared spec even when a same-named spec also exists.
+
+        The frame is missing both spec_col and extra_col. The error names
+        spec_col from schema_spec, not extra_col from named_dataset.
+        """
+        monkeypatch.setattr(
+            process.validate,
+            "INPUT_SPECS",
+            {
+                "schema_spec": InputSpec(required_columns=["spec_col"]),
+                "named_dataset": InputSpec(required_columns=["extra_col"]),
+            },
+        )
+        dataset_object = {
+            "named_dataset": {
+                "files": [
+                    {
+                        "name": "named_dataset",
+                        "id": "syn1111111",
+                        "format": "csv",
+                        "schema": "schema_spec",
+                    }
+                ],
+                "final_format": "json",
+                "destination": "syn1111113",
+                "custom_transformations": "test_transformation",
+            }
+        }
+        self.patch_standardize_values.return_value = pd.DataFrame({"model": ["m"]})
+        with pytest.raises(ADTDataValidationError, match="spec_col") as exc_info:
+            process.process_dataset(
+                dataset_obj=dataset_object,
+                staging_path=STAGING_PATH,
+                gx_folder=GX_FOLDER,
+                syn=syn,
+                upload=False,
+            )
+        assert "extra_col" not in str(exc_info.value)
+        self.patch_rename_columns.assert_not_called()
+        self.patch_custom_transform.assert_not_called()
+        self.patch_df_to_json.assert_not_called()
+
+    def test_process_dataset_schema_key_ignores_name_spec(
+        self, syn: synapseclient.Synapse, monkeypatch: pytest.MonkeyPatch
+    ):
+        """A frame that satisfies schema_spec is not checked against named_dataset."""
+        monkeypatch.setattr(
+            process.validate,
+            "INPUT_SPECS",
+            {
+                "schema_spec": InputSpec(required_columns=["spec_col"]),
+                "named_dataset": InputSpec(required_columns=["extra_col"]),
+            },
+        )
+        dataset_object = {
+            "named_dataset": {
+                "files": [
+                    {
+                        "name": "named_dataset",
+                        "id": "syn1111111",
+                        "format": "csv",
+                        "schema": "schema_spec",
+                    }
+                ],
+                "final_format": "json",
+                "destination": "syn1111113",
+                "custom_transformations": "test_transformation",
+            }
+        }
+        self.patch_standardize_values.return_value = pd.DataFrame(
+            {"model": ["m"], "spec_col": ["value"]}
+        )
+        process.process_dataset(
+            dataset_obj=dataset_object,
+            staging_path=STAGING_PATH,
+            gx_folder=GX_FOLDER,
+            syn=syn,
+            upload=False,
+        )
+
     def test_process_dataset_upload_false_gx_not_specified_final_format_csv(
         self, syn: synapseclient.Synapse
     ):
