@@ -293,6 +293,132 @@ class TestDFToCSV:
         assert pd.isna(written_csv.loc[1, "all_nan_column"])
 
 
+class TestCastWholeNumberFloatsToInt64:
+    def test_whole_number_float_column_with_nulls_is_cast(self):
+        """Test that a float column holding only whole numbers and nulls becomes Int64."""
+        # GIVEN a float column of whole numbers with a missing value, as after a JSON round trip
+        df = pd.DataFrame({"year": pd.array([2009.0, float("nan")], dtype="float64")})
+        # WHEN the columns are cast
+        result = load._cast_whole_number_floats_to_int64(df)
+        # THEN the column is Int64
+        assert result["year"].dtype == "Int64"
+        # AND the values are kept, with the missing value as <NA>
+        assert result.loc[0, "year"] == 2009
+        assert pd.isna(result.loc[1, "year"])
+
+    def test_fractional_float_column_is_not_cast(self):
+        """Test that a float column with a fractional value stays float64."""
+        # GIVEN a float column with one whole and one fractional value
+        df = pd.DataFrame({"correlation": [1.0, 0.5]})
+        # WHEN the columns are cast
+        result = load._cast_whole_number_floats_to_int64(df)
+        # THEN the column stays float64
+        assert result["correlation"].dtype == "float64"
+
+    @pytest.mark.parametrize("value", [1e20, -1e20, 2.0**63, -(2.0**64)])
+    def test_out_of_int64_range_column_is_not_cast(self, value):
+        """Test that a whole-number column with a value outside the Int64 range stays float64."""
+        # GIVEN a whole-number float column with one value outside the signed 64-bit range
+        df = pd.DataFrame({"big": [1.0, value]})
+        # WHEN the columns are cast
+        result = load._cast_whole_number_floats_to_int64(df)
+        # THEN the column stays float64 instead of raising
+        assert result["big"].dtype == "float64"
+
+    def test_int64_range_lower_bound_is_cast(self):
+        """Test that -(2**63), the smallest Int64 value, is still cast."""
+        # GIVEN a float column holding exactly the smallest Int64 value
+        df = pd.DataFrame({"smallest": [-(2.0**63)]})
+        # WHEN the columns are cast
+        result = load._cast_whole_number_floats_to_int64(df)
+        # THEN the column is Int64
+        assert result["smallest"].dtype == "Int64"
+
+    def test_all_null_float_column_is_not_cast(self):
+        """Test that a float column with only nulls stays float64."""
+        # GIVEN a float column with no non-null values
+        df = pd.DataFrame({"empty": [float("nan"), float("nan")]})
+        # WHEN the columns are cast
+        result = load._cast_whole_number_floats_to_int64(df)
+        # THEN the column stays float64
+        assert result["empty"].dtype == "float64"
+
+    def test_non_float_columns_are_unchanged(self):
+        """Test that string, int and object columns aren't touched."""
+        # GIVEN string, int64 and list-valued columns
+        df = pd.DataFrame(
+            {"name": ["A", "B"], "count": [1, 2], "tags": [["x"], ["y", "z"]]}
+        )
+        # WHEN the columns are cast
+        result = load._cast_whole_number_floats_to_int64(df)
+        # THEN every column keeps its dtype and values
+        pd.testing.assert_frame_equal(result, df)
+
+    def test_input_dataframe_is_not_modified(self):
+        """Test that the caller's DataFrame keeps its float64 column."""
+        # GIVEN a whole-number float column
+        df = pd.DataFrame({"year": [2009.0, 2010.0]})
+        # WHEN the columns are cast
+        load._cast_whole_number_floats_to_int64(df)
+        # THEN the original DataFrame is unchanged
+        assert df["year"].dtype == "float64"
+
+
+class TestJoinListCells:
+    def test_list_cells_are_joined_with_commas(self):
+        """Test that each list cell becomes its items joined with commas."""
+        # GIVEN a column of list cells
+        df = pd.DataFrame({"tags": [["A", "B"], ["C"]]})
+        # WHEN the list cells are joined
+        result = load._join_list_cells(df)
+        # THEN each cell is a comma-separated string with no spaces
+        assert result["tags"].tolist() == ["A,B", "C"]
+
+    def test_non_string_items_are_converted_to_strings(self):
+        """Test that list items that aren't strings are joined as their string form."""
+        # GIVEN a list cell holding numbers
+        df = pd.DataFrame({"ages": [[4, 12]]})
+        # WHEN the list cells are joined
+        result = load._join_list_cells(df)
+        # THEN the numbers are joined as text
+        assert result.loc[0, "ages"] == "4,12"
+
+    def test_non_list_cells_in_a_list_column_are_kept(self):
+        """Test that cells that aren't lists are left as they are, even in a list column."""
+        # GIVEN a column mixing a list, a string, None and an empty list
+        df = pd.DataFrame({"tags": [["A", "B"], "already text", None, []]})
+        # WHEN the list cells are joined
+        result = load._join_list_cells(df)
+        # THEN only the lists are joined; the empty list becomes an empty string
+        assert result["tags"].tolist() == ["A,B", "already text", None, ""]
+
+    def test_columns_without_lists_keep_their_dtype(self):
+        """Test that columns with no list cells, including nullable Int64, aren't touched."""
+        # GIVEN a list column next to a nullable Int64 column and a string column
+        df = pd.DataFrame(
+            {
+                "tags": [["A"], ["B", "C"]],
+                "year": pd.array([2009, pd.NA], dtype="Int64"),
+                "name": ["x", "y"],
+            }
+        )
+        # WHEN the list cells are joined
+        result = load._join_list_cells(df)
+        # THEN the Int64 column is still Int64 (not coerced back to float64)
+        assert result["year"].dtype == "Int64"
+        # AND the other untouched columns are identical
+        pd.testing.assert_frame_equal(result[["year", "name"]], df[["year", "name"]])
+
+    def test_input_dataframe_is_not_modified(self):
+        """Test that the caller's DataFrame keeps its list cells."""
+        # GIVEN a column of list cells
+        df = pd.DataFrame({"tags": [["A", "B"]]})
+        # WHEN the list cells are joined
+        load._join_list_cells(df)
+        # THEN the original DataFrame still holds the list
+        assert df.loc[0, "tags"] == ["A", "B"]
+
+
 class TestDictToJSON:
     df_dict = {"a": "b", "c": {"d": "e"}}
 
