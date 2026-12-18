@@ -34,6 +34,7 @@ from agoradatatools.etl.transform.protein_de_individual import (
 from agoradatatools.etl.transform.protein_de_aggregate import (
     transform_protein_de_aggregate,
 )
+from agoradatatools.etl.transform.eqtl_results import transform_eqtl_results
 
 
 __all__ = [
@@ -59,4 +60,5 @@ __all__ = [
     "transform_rna_de_individual",
     "transform_protein_de_individual",
     "transform_protein_de_aggregate",
+    "transform_eqtl_results",
 ]
