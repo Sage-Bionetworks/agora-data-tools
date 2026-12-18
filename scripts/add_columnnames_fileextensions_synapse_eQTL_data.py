@@ -10,19 +10,34 @@ Edit the constants below, then run from the repo root.
 """
 
 import gzip
+import logging
 import re
 import shutil
 import tempfile
 from pathlib import Path
 
 import synapseclient
-from synapseclient.models import Activity, File, UsedEntity
+from synapseclient.models import Activity, File, Folder, UsedEntity
 
-INPUT_FOLDER = "syn78321268"
-OUTPUT_FOLDER = "syn78770549"
-FILE_PATTERN = r"eQTL_result_PsychAD_PFC_.+_chr[0-9]+_with_pvalue\.gz"
+# Cell type levels: class or subclass. Each has a different input/output folder.
+CLASS_LEVEL = "class"
+SUBCLASS_LEVEL = "subclass"
+
+INPUT_FOLDERS = {
+    CLASS_LEVEL: "syn78321268",
+    SUBCLASS_LEVEL: "syn78321269",
+}
+
+OUTPUT_FOLDERS = {
+    CLASS_LEVEL: "syn78770549",
+    SUBCLASS_LEVEL: "syn78770548",
+}
+
+FILE_PATTERN = r"eQTL_result_PsychAD_PFC_.+_chr[0-9]+_with_pvalue_filter\.gz"
+
 # Replaces the last suffix of the filename. Set to None to keep the name.
 OUTPUT_FILE_EXTENSION = ".tsv.gz"
+
 # Set to None to detect the delimiter from the first row.
 DELIMITER = "\t"
 COLUMNS = [
@@ -68,36 +83,51 @@ def add_header(source: Path, dest: Path) -> None:
             shutil.copyfileobj(src, out)
 
 
-def main() -> None:
+def main(cell_type_level: str) -> None:
     """Add the header to every matching file and upload it to OUTPUT_FOLDER."""
+    # Suppress INFO messages from synapseclient and its HTTP requests
+    logging.getLogger("synapseclient_default").setLevel(logging.WARNING)
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpcore").setLevel(logging.WARNING)
+
     syn = synapseclient.login()
+
+    input_folder = Folder(id=INPUT_FOLDERS[cell_type_level])
+    input_folder = input_folder.sync_from_synapse(
+        download_file=False,
+        recursive=False,
+        include_types=["file"],
+        synapse_client=syn,
+    )
+
     matches = [
-        child
-        for child in syn.getChildren(INPUT_FOLDER, includeTypes=["file"])
-        if re.fullmatch(FILE_PATTERN, child["name"])
+        child for child in input_folder.files if re.fullmatch(FILE_PATTERN, child.name)
     ]
-    print(f"Found {len(matches)} files in {INPUT_FOLDER} matching {FILE_PATTERN}")
+    print(
+        f"Found {len(matches)} files in {INPUT_FOLDERS[cell_type_level]} matching {FILE_PATTERN}"
+    )
+
     for number, child in enumerate(matches, start=1):
-        name = child["name"]
+        name = child.name
         print(f"Starting file {number}/{len(matches)}: {name}")
         new_name = name
         if OUTPUT_FILE_EXTENSION:
             new_name = Path(name).stem + OUTPUT_FILE_EXTENSION
         with tempfile.TemporaryDirectory() as tmp:
-            downloaded = File(id=child["id"], path=tmp).get(synapse_client=syn)
+            downloaded = File(id=child.id, path=tmp).get(synapse_client=syn)
             dest = Path(tmp) / "out" / new_name
             dest.parent.mkdir()
             add_header(Path(downloaded.path), dest)
             source = UsedEntity(
-                target_id=child["id"], target_version_number=child["versionNumber"]
+                target_id=child.id, target_version_number=child.version_number
             )
             File(
                 path=str(dest),
-                parent_id=OUTPUT_FOLDER,
+                parent_id=OUTPUT_FOLDERS[cell_type_level],
                 activity=Activity(used=[source]),
             ).store(synapse_client=syn)
         print(f"{name} -> {new_name}")
 
 
 if __name__ == "__main__":
-    main()
+    main(SUBCLASS_LEVEL)
