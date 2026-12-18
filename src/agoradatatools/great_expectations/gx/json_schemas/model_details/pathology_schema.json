@@ -5,7 +5,10 @@
   "items": {
     "type": "object",
     "properties": {
-      "name": { "type": "string", "minLength": 1 },
+      "name": {
+        "type": "string",
+        "minLength": 1
+      },
       "evidence_type": {
         "type": "string",
         "enum": [
@@ -21,11 +24,18 @@
       },
       "tissue": {
         "type": "string",
-        "enum": ["Cerebral Cortex", "Hippocampus"]
+        "enum": [
+          "Cerebral Cortex",
+          "Hippocampus"
+        ]
       },
       "age": {
         "type": "string",
-        "enum": ["4 months", "12 months", "18 months"]
+        "enum": [
+          "4 months",
+          "12 months",
+          "18 months"
+        ]
       },
       "units": {
         "type": "string",
@@ -38,23 +48,60 @@
           "total object volume (cubic mm)"
         ]
       },
-      "y_axis_max": { "type": "number" },
+      "y_axis_max": {
+        "type": "number"
+      },
+      "result_order": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
       "data": {
         "type": "array",
         "items": {
           "type": "object",
           "properties": {
-            "individual_id": { "type": "string", "minLength": 1 },
-            "value": { "type": "number" },
-            "sex": { "type": "string", "enum": ["Female", "Male"] },
-            "genotype": { "type": "string", "minLength": 1 }
+            "individual_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "value": {
+              "type": "number"
+            },
+            "sex": {
+              "type": "string",
+              "enum": [
+                "Female",
+                "Male"
+              ]
+            },
+            "genotype": {
+              "type": "string",
+              "minLength": 1
+            }
           },
-          "required": ["individual_id", "value", "sex", "genotype"],
+          "required": [
+            "individual_id",
+            "value",
+            "sex",
+            "genotype"
+          ],
           "additionalProperties": false
         }
       }
     },
-    "required": ["name", "evidence_type", "tissue", "age", "units", "y_axis_max", "data"],
+    "required": [
+      "name",
+      "evidence_type",
+      "tissue",
+      "age",
+      "units",
+      "y_axis_max",
+      "result_order",
+      "data"
+    ],
     "additionalProperties": false
   }
 }
