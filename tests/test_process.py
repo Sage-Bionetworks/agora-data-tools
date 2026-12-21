@@ -8,9 +8,10 @@ import pandas as pd
 import pytest
 
 from synapseclient.api.entity_services import EntityHeader
-from typer.testing import CliRunner
+from typer.testing import CliRunner, Result
 
 from agoradatatools import process
+from agoradatatools.audit import AuditResult, OutdatedRef, SourceRef
 from agoradatatools.errors import ADTDataProcessingError, ADTDataValidationError
 from agoradatatools.etl import load, utils, extract
 from agoradatatools.etl.validation_utils import InputSpec
@@ -2652,6 +2653,81 @@ class TestValidateCLI:
         # THEN it exits with a usage error without running GX
         assert result.exit_code == 2
         self.mock_runner_cls.assert_not_called()
+
+
+class TestAuditCLI:
+    """Tests for the `audit` CLI command"""
+
+    runner = CliRunner()
+
+    @pytest.fixture(autouse=True)
+    def setup(self):
+        with (
+            patch.object(utils, "_login_to_synapse") as mock_login,
+            patch.object(utils, "_get_config", return_value={"datasets": []}),
+            patch.object(process, "audit_config") as mock_audit_config,
+            patch.object(process, "format_report", return_value="the report"),
+        ):
+            self.mock_login = mock_login
+            self.mock_audit_config = mock_audit_config
+            yield
+
+    def _invoke(self, result: AuditResult) -> Result:
+        self.mock_audit_config.return_value = result
+        return self.runner.invoke(process.app, ["audit", "configs/x.yaml"])
+
+    def test_nothing_outdated_exits_0(self) -> None:
+        """When nothing is outdated, audit prints the report and exits 0."""
+        # GIVEN an audit that finds nothing outdated
+        audit_result = AuditResult(checked=3)
+
+        # WHEN audit is invoked
+        result = self._invoke(audit_result)
+
+        # THEN it prints the report, logs in without a token, and exits 0
+        assert result.exit_code == 0
+        assert "the report" in result.output
+        self.mock_login.assert_called_once_with()
+
+    def test_outdated_exits_1(self) -> None:
+        """When a file is outdated, audit prints the report and exits 1."""
+        # GIVEN an audit that finds an outdated file
+        outdated = OutdatedRef(
+            SourceRef("syn1", 11, ["a"], ["gene_info"]), 12, "2026-06-30"
+        )
+        audit_result = AuditResult(checked=1, outdated=[outdated])
+
+        # WHEN audit is invoked
+        result = self._invoke(audit_result)
+
+        # THEN it prints the report and exits 1
+        assert result.exit_code == 1
+        assert "the report" in result.output
+
+    def test_lookup_error_exits_1(self) -> None:
+        """When an id can't be checked, audit exits 1."""
+        # GIVEN an audit where one id couldn't be checked
+        ref = SourceRef("syn404", 1, ["a"], ["gene_info"])
+        audit_result = AuditResult(errors=[(ref, "404 Client Error")])
+
+        # WHEN audit is invoked
+        result = self._invoke(audit_result)
+
+        # THEN it exits 1, since that file's version is unknown
+        assert result.exit_code == 1
+
+    def test_only_skipped_and_unpinned_exits_0(self) -> None:
+        """Skipped tables and unpinned files alone don't make audit fail."""
+        # GIVEN an audit whose only findings are a skipped table and an unpinned file
+        table = SourceRef("syn3", 13, ["scores"], ["gene_info"])
+        unpinned = SourceRef("syn2", None, ["ui_config"], ["eqtl"])
+        audit_result = AuditResult(skipped=[(table, "Table")], unpinned=[unpinned])
+
+        # WHEN audit is invoked
+        result = self._invoke(audit_result)
+
+        # THEN it exits 0, since neither is an outdated file
+        assert result.exit_code == 0
 
 
 def test_process_dataset_reads_gzipped_tsv(syn: synapseclient.Synapse, tmp_path):
