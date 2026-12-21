@@ -69,10 +69,19 @@ class AuditResult:
 
 
 def _split_syn_id(dataset_name: str, syn_id: str) -> tuple[str, int | None]:
-    """Splits "syn123.4" into ("syn123", 4), and "syn123" into ("syn123", None).
+    """Splits a config id into its Synapse id and pinned version.
+
+    "syn123.4" becomes ("syn123", 4), and "syn123" becomes ("syn123", None).
+
+    Args:
+        dataset_name: Name of the dataset that references the id; used in the error message.
+        syn_id: Id from the config, with or without a version.
+
+    Returns:
+        The Synapse id without a version, and the version, or None if the id isn't pinned.
 
     Raises:
-        ValueError: If the version part isn't a whole number.
+        ValueError: If there's a version part that isn't a whole number, e.g. "syn123.x" or "syn123.".
     """
     base_id, separator, version = str(syn_id).partition(".")
     if not separator:
@@ -100,6 +109,13 @@ def collect_source_refs(config: dict[str, Any]) -> list[SourceRef]:
     refs: dict[tuple[str, int | None], SourceRef] = {}
 
     def add(dataset_name: str, syn_id: str, name: str) -> None:
+        """Records one files entry in refs, merging it into the existing SourceRef for the same (id, version).
+
+        Args:
+            dataset_name: Name of the dataset the entry belongs to; added to used_by.
+            syn_id: The entry's id, with or without a version (e.g. syn123 or syn123.4).
+            name: The entry's name, or the dataset name if it has none; added to names.
+        """
         base_id, version = _split_syn_id(dataset_name, syn_id)
         ref = refs.setdefault((base_id, version), SourceRef(base_id, version))
         if name not in ref.names:
@@ -200,11 +216,30 @@ def audit_config(syn: synapseclient.Synapse, config: dict[str, Any]) -> AuditRes
 
 
 def _label(ref: SourceRef) -> str:
+    """Formats a source ref as its Synapse id followed by its config names, e.g. syn123 (ui_config, networks).
+
+    Args:
+        ref: Source ref to label.
+
+    Returns:
+        The label.
+    """
     return f"{ref.syn_id} ({', '.join(ref.names)})"
 
 
 def _table(headers: tuple[str, ...], rows: list[tuple[str, ...]]) -> list[str]:
-    """Formats rows as indented columns, each padded to its widest value."""
+    """Formats a header row and data rows as aligned plain-text columns.
+
+    Each column is padded to the width of its widest value, including the header. Columns are separated by two
+    spaces, every line is indented by two spaces, and trailing spaces are stripped.
+
+    Args:
+        headers: Column headers.
+        rows: Data rows, each with one value per header.
+
+    Returns:
+        One line per row, the header line first.
+    """
     widths = [max(len(value) for value in column) for column in zip(headers, *rows)]
     return [
         "  "
