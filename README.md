@@ -115,6 +115,16 @@ adt validate staging/model_details.json --suite model_details_new --config confi
 
 `adt validate` works on local files only and never uploads anything. It prints any failures and warnings, writes the HTML report to `<staging_path>/gx_reports/<report_name>.html` (`<dataset>.html`, or `<dataset>_with_suite_<suite>.html` when the suite differs), and raises `ADTDataValidationError` (exit code 1) if any expectation fails.
 
+### Checking for New Source File Versions
+
+To list the source files a config pins at an older version than the latest one in Synapse:
+
+```bash
+adt audit configs/agora_preprod.yaml
+```
+
+`adt audit` checks every id under each dataset's `files` and only reads from Synapse. After printing the report, it exits with 1 if anything is outdated or couldn't be checked, and 0 otherwise. Credentials come from `~/.synapseConfig` or `SYNAPSE_AUTH_TOKEN` (see [Configuring Synapse Credentials](#configuring-synapse-credentials)).
+
 ### Updating Your Local Python Version
 
 This package requires **Python >=3.11 and <3.13**. If your local environment is on an older version (e.g. 3.10), follow these steps to switch to a supported version using `pyenv`:
