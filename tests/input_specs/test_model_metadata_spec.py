@@ -40,6 +40,14 @@ def test_valid_frame_passes() -> None:
     validate_inputs({"model_metadata": valid_frame()})
 
 
+def test_empty_file_with_headers_fails() -> None:
+    """A header-only file is rejected as empty."""
+    with pytest.raises(
+        ADTDataValidationError, match="In dataset 'model_metadata': is empty"
+    ):
+        validate_inputs({"model_metadata": valid_frame().iloc[:0]})
+
+
 @pytest.mark.parametrize("blank", ["", None, np.nan])
 def test_blank_model_fails_not_empty(blank: str | float | None) -> None:
     """A blank model is reported as not_empty."""

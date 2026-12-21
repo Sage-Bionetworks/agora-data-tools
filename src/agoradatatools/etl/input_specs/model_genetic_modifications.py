@@ -8,6 +8,7 @@ from agoradatatools.etl.validation_utils import (
     InputSpec,
     MatchesRegexRule,
     NotEmptyRule,
+    reject_empty_dataframe,
 )
 
 COLUMNS = [
@@ -31,7 +32,10 @@ RULES = {
     "human_ensembl_id": [MatchesRegexRule(value=r"^ENSG[0-9]+$")],
 }
 
+CHECKS = [reject_empty_dataframe]
+
 SPEC = InputSpec(
     required_columns=COLUMNS,
     column_rules=RULES,
+    checks=CHECKS,
 )

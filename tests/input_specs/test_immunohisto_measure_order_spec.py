@@ -23,6 +23,14 @@ def test_valid_frame_passes() -> None:
     validate_inputs({"immunohisto_measure_order": valid_frame()})
 
 
+def test_empty_file_with_headers_fails() -> None:
+    """A header-only file is rejected as empty."""
+    with pytest.raises(
+        ADTDataValidationError, match="In dataset 'immunohisto_measure_order': is empty"
+    ):
+        validate_inputs({"immunohisto_measure_order": valid_frame().iloc[:0]})
+
+
 @pytest.mark.parametrize("column", ["key", "items"])
 @pytest.mark.parametrize("blank", ["", None, np.nan])
 def test_blank_value_fails_not_empty(column: str, blank: str | float | None) -> None:

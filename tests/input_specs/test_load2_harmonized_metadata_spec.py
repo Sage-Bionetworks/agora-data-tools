@@ -25,6 +25,14 @@ def test_valid_frame_passes() -> None:
     validate_inputs({"load2_harmonized_metadata": valid_frame()})
 
 
+def test_empty_file_with_headers_fails() -> None:
+    """A header-only file is rejected as empty."""
+    with pytest.raises(
+        ADTDataValidationError, match="In dataset 'load2_harmonized_metadata': is empty"
+    ):
+        validate_inputs({"load2_harmonized_metadata": valid_frame().iloc[:0]})
+
+
 @pytest.mark.parametrize("column", ["individualid", "genotype"])
 def test_blank_value_fails_not_empty(column: str) -> None:
     """A blank individualid or genotype is reported as not_empty."""

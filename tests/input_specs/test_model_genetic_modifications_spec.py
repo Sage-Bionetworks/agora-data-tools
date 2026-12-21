@@ -38,6 +38,15 @@ def test_valid_frame_passes() -> None:
     validate_inputs({"model_genetic_modifications": valid_frame()})
 
 
+def test_empty_file_with_headers_fails() -> None:
+    """A header-only file is rejected as empty."""
+    with pytest.raises(
+        ADTDataValidationError,
+        match="In dataset 'model_genetic_modifications': is empty",
+    ):
+        validate_inputs({"model_genetic_modifications": valid_frame().iloc[:0]})
+
+
 def test_mouse_only_allele_with_null_human_id_passes() -> None:
     """Human identifiers may be null on a mouse-only allele."""
     df = valid_frame()
