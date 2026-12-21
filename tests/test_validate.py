@@ -143,7 +143,7 @@ class TestValidateOne:
         )
         df = pd.DataFrame({"a": pd.Series(dtype=object)})
         messages = _validate_one("custom", df, spec)
-        assert messages == ["In dataset 'custom': is empty"]
+        assert messages == ["Dataset 'custom' is empty"]
 
     def test_empty_frame_with_missing_columns_reports_missing_columns(self) -> None:
         """A zero-row frame missing required columns reports the missing columns."""
@@ -247,6 +247,6 @@ class TestValidateInputs:
         )
         with pytest.raises(
             ADTDataValidationError,
-            match=f"In dataset '{name}': is empty",
+            match=f"Dataset '{name}' is empty",
         ):
             validate_inputs({name: df})

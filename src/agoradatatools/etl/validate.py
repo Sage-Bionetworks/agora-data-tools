@@ -59,7 +59,7 @@ def _validate_one(name: str, df: pd.DataFrame, spec: InputSpec) -> list[str]:
         return [str(error)]
 
     if df.empty:
-        return [f"In dataset '{name}': is empty"]
+        return [f"Dataset '{name}' is empty"]
 
     messages = []
     try:
