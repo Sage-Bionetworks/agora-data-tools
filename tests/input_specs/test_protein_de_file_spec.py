@@ -52,3 +52,43 @@ def test_blank_value_fails_not_empty(column: str) -> None:
         match=f"'protein_de_file', column '{column}'.*not_empty",
     ):
         validate_inputs({"protein_de_file": df})
+
+
+def test_negative_diff_passes() -> None:
+    """Negative diff values are valid."""
+    df = valid_frame()
+    df["diff"] = [-0.5]
+    validate_inputs({"protein_de_file": df})
+
+
+def test_non_numeric_diff_fails() -> None:
+    """A non-numeric diff is reported as numeric."""
+    df = valid_frame()
+    df["diff"] = ["not_a_number"]
+    with pytest.raises(
+        ADTDataValidationError,
+        match="'protein_de_file', column 'diff'.*numeric",
+    ):
+        validate_inputs({"protein_de_file": df})
+
+
+def test_non_numeric_padj_fails() -> None:
+    """A non-numeric padj is reported as numeric."""
+    df = valid_frame()
+    df["padj"] = ["not_a_number"]
+    with pytest.raises(
+        ADTDataValidationError,
+        match="'protein_de_file', column 'padj'.*numeric",
+    ):
+        validate_inputs({"protein_de_file": df})
+
+
+def test_negative_padj_fails() -> None:
+    """A negative padj is reported as non_negative."""
+    df = valid_frame()
+    df["padj"] = [-0.01]
+    with pytest.raises(
+        ADTDataValidationError,
+        match="'protein_de_file', column 'padj'.*non_negative",
+    ):
+        validate_inputs({"protein_de_file": df})
