@@ -204,44 +204,94 @@ def test_get_entity_as_df_supported_formats(syn, source, callable):
 
 
 def test_get_entity_as_df_auto_delete_unlinks_file(syn, tmp_path: Path):
+    syn.cache = MagicMock(cache_root_dir=str(tmp_path))
     download = tmp_path / "data.csv"
     download.write_text("a\n1\n")
-    with patch.object(
-        extract, "get", return_value=MagicMock(path=str(download))
-    ), patch.object(extract, "read_csv_into_df", return_value=pd.DataFrame()):
+    assert download.exists()
+    with (
+        patch.object(
+            extract, "get", return_value=MagicMock(path=str(download))
+        ) as patch_get,
+        patch.object(
+            extract, "read_csv_into_df", return_value=pd.DataFrame()
+        ) as patch_read,
+    ):
         extract.get_entity_as_df(syn_id="syn1", source="csv", syn=syn, auto_delete=True)
+    patch_get.assert_called_once_with(
+        synapse_id="syn1", version_number=None, synapse_client=syn
+    )
+    patch_read.assert_called_once_with(csv_path=str(download))
     assert not download.exists()
 
 
 def test_get_entity_as_df_auto_delete_false_leaves_file(syn, tmp_path: Path):
+    syn.cache = MagicMock(cache_root_dir=str(tmp_path))
     download = tmp_path / "data.csv"
     download.write_text("a\n1\n")
-    with patch.object(
-        extract, "get", return_value=MagicMock(path=str(download))
-    ), patch.object(extract, "read_csv_into_df", return_value=pd.DataFrame()):
+    assert download.exists()
+    with (
+        patch.object(
+            extract, "get", return_value=MagicMock(path=str(download))
+        ) as patch_get,
+        patch.object(
+            extract, "read_csv_into_df", return_value=pd.DataFrame()
+        ) as patch_read,
+    ):
         extract.get_entity_as_df(
             syn_id="syn1", source="csv", syn=syn, auto_delete=False
         )
+    patch_get.assert_called_once_with(
+        synapse_id="syn1", version_number=None, synapse_client=syn
+    )
+    patch_read.assert_called_once_with(csv_path=str(download))
     assert download.exists()
+
+
+def test_get_entity_as_df_auto_delete_skips_file_outside_cache(
+    syn, tmp_path: Path, caplog: pytest.LogCaptureFixture
+):
+    cache_dir = tmp_path / "synapse_cache"
+    cache_dir.mkdir()
+    user_dir = tmp_path / "user_downloads"
+    user_dir.mkdir()
+    syn.cache = MagicMock(cache_root_dir=str(cache_dir))
+    download = user_dir / "data.csv"
+    download.write_text("a\n1\n")
+    assert download.exists()
+    with (
+        patch.object(extract, "get", return_value=MagicMock(path=str(download))),
+        patch.object(extract, "read_csv_into_df", return_value=pd.DataFrame()),
+        caplog.at_level(logging.INFO),
+    ):
+        extract.get_entity_as_df(syn_id="syn1", source="csv", syn=syn, auto_delete=True)
+    assert download.exists()
+    assert "outside Synapse cache" in caplog.text
 
 
 def test_get_entity_as_df_auto_delete_table_skips(
     syn, caplog: pytest.LogCaptureFixture
 ):
     with (
-        patch.object(extract, "get", return_value=MagicMock()),
-        patch.object(extract, "read_table_into_df", return_value=pd.DataFrame()),
+        patch.object(extract, "get", return_value=MagicMock()) as patch_get,
+        patch.object(
+            extract, "read_table_into_df", return_value=pd.DataFrame()
+        ) as patch_read,
         caplog.at_level(logging.INFO),
     ):
         extract.get_entity_as_df(
             syn_id="syn1", source="table", syn=syn, auto_delete=True
         )
+    patch_get.assert_called_once_with(
+        synapse_id="syn1", version_number=None, synapse_client=syn
+    )
+    patch_read.assert_called_once_with(table_id="syn1", syn=syn)
     assert "No local file to delete for syn1" in caplog.text
 
 
 def test_get_entity_as_df_auto_delete_unlink_failure_warns(
     syn, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ):
+    syn.cache = MagicMock(cache_root_dir=str(tmp_path))
     not_a_file = tmp_path / "not_a_file"
     not_a_file.mkdir()
     with (

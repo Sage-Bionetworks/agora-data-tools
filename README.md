@@ -353,6 +353,7 @@ Top-level parameters:
     - `name`: The name of the source file (this name is the reference the code will use to retrieve a file from the configuration)
     - `id`: The Synapse ID of the source file. Dot notation is supported to indicate the version of the file to use.
     - `format`: The format of the source file (e.g. `csv`, `tsv`, `json`, `yaml`, `feather`, `table`). A `csv`, `tsv` or `json` file may be gzipped, with `.gz` after the file type in its name (e.g. `name.tsv.gz` with `format: tsv`). A gzipped file with no file type in its name, such as `name.gz`, is not accepted.
+    - `auto_delete`: Optional boolean (default `false`). When `true`, deletes the local downloaded copy from the Synapse cache after it has been read into memory (files outside the Synapse cache are left untouched, and table sources are ignored). If a file is shared across datasets and marked `auto_delete: true` on an earlier dataset, a later dataset will re-download it.
 
   ```yaml
   files:
@@ -369,6 +370,7 @@ Dataset parameters:
 - `datasets/<dataset>/gx_nested_columns`: A list of nested columns that should be validated using GX nested validation. Failure to include this key and a valid list of columns will result in an error because the nested fields will not be converted to a JSON-parseable string prior to validation. This key is not needed if `gx_enabled` is not set to `true` or if the dataset does not have nested fields.
 - `datasets/<dataset>/provenance`: The Synapse id of each entity that the dataset is derived from, used to populate the generated file's Synapse provenance. (The Synapse API calls this "Activity")
 - `datasets/<dataset>/destination`: Required. The Synapse ID of the folder the dataset is written to. Use `*dest` to use the top-level default, or specify a different synID to override it for this dataset.
+- `datasets/<dataset>/auto_delete_output`: Optional boolean (default `false`). When `true`, deletes the local staging output file after it is written, validated with GX (if enabled), and uploaded (if enabled). The staging file is still deleted when GX validation fails; omit or set to `false` when debugging a failing dataset.
 - `datasets/<dataset>/column_rename`: Columns to be renamed prior to data transformation
 - `datasets/<dataset>/agora_rename`: Columns to be renamed after data transformation, but prior to json serialization
 - `datasets/<dataset>/custom_transformations`: The custom transformation function to apply to the dataset. Only one function per dataset is supported. Optional: if the key is omitted, the first file listed in `files` is written out untransformed. It takes one of two forms:

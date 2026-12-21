@@ -1,6 +1,6 @@
 import copy
 import logging
-from contextlib import ExitStack, nullcontext as does_not_raise
+from contextlib import nullcontext as does_not_raise
 from pathlib import Path
 from typing import Any, Callable, ContextManager, Dict
 from unittest import mock
@@ -318,10 +318,14 @@ class TestProcessProvenance:
         # patch.object(...).start() returns the mock, not the patcher -- keep each patcher too,
         # since only the patcher's own .stop() actually undoes the patch (calling .stop() on the
         # mock is a silent no-op, as MagicMock accepts any attribute access).
-        self._get_entity_as_df_patcher = patch.object(
-            extract, "get_entity_as_df", return_value=pd.DataFrame
+        self._download_entity_patcher = patch.object(
+            extract, "download_entity", return_value=MagicMock()
         )
-        self.patch_get_entity_as_df = self._get_entity_as_df_patcher.start()
+        self.patch_download_entity = self._download_entity_patcher.start()
+        self._entity_to_df_patcher = patch.object(
+            extract, "entity_to_df", return_value=pd.DataFrame
+        )
+        self.patch_entity_to_df = self._entity_to_df_patcher.start()
         self._standardize_column_names_patcher = patch.object(
             utils, "standardize_column_names", return_value=pd.DataFrame
         )
@@ -344,7 +348,8 @@ class TestProcessProvenance:
         self.patch_load = self._load_patcher.start()
 
     def teardown_method(self):
-        self._get_entity_as_df_patcher.stop()
+        self._download_entity_patcher.stop()
+        self._entity_to_df_patcher.stop()
         self._standardize_column_names_patcher.stop()
         self._standardize_values_patcher.stop()
         self._df_to_json_patcher.stop()
@@ -830,10 +835,14 @@ class TestProcessDataset:
         # patch.object(...).start() returns the mock, not the patcher -- keep each patcher too,
         # since only the patcher's own .stop() actually undoes the patch (calling .stop() on the
         # mock is a silent no-op, as MagicMock accepts any attribute access).
-        self._get_entity_as_df_patcher = patch.object(
-            extract, "get_entity_as_df", return_value=pd.DataFrame
+        self._download_entity_patcher = patch.object(
+            extract, "download_entity", return_value=MagicMock()
         )
-        self.patch_get_entity_as_df = self._get_entity_as_df_patcher.start()
+        self.patch_download_entity = self._download_entity_patcher.start()
+        self._entity_to_df_patcher = patch.object(
+            extract, "entity_to_df", return_value=pd.DataFrame
+        )
+        self.patch_entity_to_df = self._entity_to_df_patcher.start()
         self._standardize_column_names_patcher = patch.object(
             utils, "standardize_column_names", return_value=pd.DataFrame
         )
@@ -883,7 +892,8 @@ class TestProcessDataset:
         self.patch_format_link = self._format_link_patcher.start()
 
     def teardown_method(self):
-        self._get_entity_as_df_patcher.stop()
+        self._download_entity_patcher.stop()
+        self._entity_to_df_patcher.stop()
         self._standardize_column_names_patcher.stop()
         self._standardize_values_patcher.stop()
         self._rename_columns_patcher.stop()
@@ -907,11 +917,15 @@ class TestProcessDataset:
             syn=syn,
             upload=False,
         )
-        self.patch_get_entity_as_df.assert_called_once_with(
-            syn_id="syn1111111", source="csv", syn=syn, auto_delete=False
+        self.patch_download_entity.assert_called_once_with(syn_id="syn1111111", syn=syn)
+        self.patch_entity_to_df.assert_called_once_with(
+            entity=self.patch_download_entity.return_value,
+            syn_id="syn1111111",
+            source="csv",
+            syn=syn,
         )
         self.patch_standardize_column_names.assert_called_once_with(
-            df=self.patch_get_entity_as_df.return_value
+            df=self.patch_entity_to_df.return_value
         )
         self.patch_standardize_values.assert_called_once_with(
             df=self.patch_standardize_column_names.return_value
@@ -941,11 +955,15 @@ class TestProcessDataset:
             syn=syn,
             upload=False,
         )
-        self.patch_get_entity_as_df.assert_called_once_with(
-            syn_id="syn1111111", source="csv", syn=syn, auto_delete=False
+        self.patch_download_entity.assert_called_once_with(syn_id="syn1111111", syn=syn)
+        self.patch_entity_to_df.assert_called_once_with(
+            entity=self.patch_download_entity.return_value,
+            syn_id="syn1111111",
+            source="csv",
+            syn=syn,
         )
         self.patch_standardize_column_names.assert_called_once_with(
-            df=self.patch_get_entity_as_df.return_value
+            df=self.patch_entity_to_df.return_value
         )
         self.patch_standardize_values.assert_called_once_with(
             df=self.patch_standardize_column_names.return_value
@@ -981,11 +999,15 @@ class TestProcessDataset:
             syn=syn,
             upload=False,
         )
-        self.patch_get_entity_as_df.assert_called_once_with(
-            syn_id="syn1111111", source="csv", syn=syn, auto_delete=False
+        self.patch_download_entity.assert_called_once_with(syn_id="syn1111111", syn=syn)
+        self.patch_entity_to_df.assert_called_once_with(
+            entity=self.patch_download_entity.return_value,
+            syn_id="syn1111111",
+            source="csv",
+            syn=syn,
         )
         self.patch_standardize_column_names.assert_called_once_with(
-            df=self.patch_get_entity_as_df.return_value
+            df=self.patch_entity_to_df.return_value
         )
         self.patch_standardize_values.assert_called_once_with(
             df=self.patch_standardize_column_names.return_value
@@ -1029,11 +1051,15 @@ class TestProcessDataset:
             syn=syn,
             upload=False,
         )
-        self.patch_get_entity_as_df.assert_called_once_with(
-            syn_id="syn1111111", source="csv", syn=syn, auto_delete=False
+        self.patch_download_entity.assert_called_once_with(syn_id="syn1111111", syn=syn)
+        self.patch_entity_to_df.assert_called_once_with(
+            entity=self.patch_download_entity.return_value,
+            syn_id="syn1111111",
+            source="csv",
+            syn=syn,
         )
         self.patch_standardize_column_names.assert_called_once_with(
-            df=self.patch_get_entity_as_df.return_value
+            df=self.patch_entity_to_df.return_value
         )
         self.patch_standardize_values.assert_called_once_with(
             df=self.patch_standardize_column_names.return_value
@@ -1070,11 +1096,15 @@ class TestProcessDataset:
             syn=syn,
             upload=False,
         )
-        self.patch_get_entity_as_df.assert_called_once_with(
-            syn_id="syn1111111", source="csv", syn=syn, auto_delete=False
+        self.patch_download_entity.assert_called_once_with(syn_id="syn1111111", syn=syn)
+        self.patch_entity_to_df.assert_called_once_with(
+            entity=self.patch_download_entity.return_value,
+            syn_id="syn1111111",
+            source="csv",
+            syn=syn,
         )
         self.patch_standardize_column_names.assert_called_once_with(
-            df=self.patch_get_entity_as_df.return_value
+            df=self.patch_entity_to_df.return_value
         )
         self.patch_standardize_values.assert_called_once_with(
             df=self.patch_standardize_column_names.return_value
@@ -1103,11 +1133,15 @@ class TestProcessDataset:
             syn=syn,
             upload=False,
         )
-        self.patch_get_entity_as_df.assert_called_once_with(
-            syn_id="syn1111111", source="csv", syn=syn, auto_delete=False
+        self.patch_download_entity.assert_called_once_with(syn_id="syn1111111", syn=syn)
+        self.patch_entity_to_df.assert_called_once_with(
+            entity=self.patch_download_entity.return_value,
+            syn_id="syn1111111",
+            source="csv",
+            syn=syn,
         )
         self.patch_standardize_column_names.assert_called_once_with(
-            df=self.patch_get_entity_as_df.return_value
+            df=self.patch_entity_to_df.return_value
         )
         self.patch_standardize_values.assert_called_once_with(
             df=self.patch_standardize_column_names.return_value
@@ -1133,11 +1167,15 @@ class TestProcessDataset:
             syn=syn,
             upload=True,
         )
-        self.patch_get_entity_as_df.assert_called_once_with(
-            syn_id="syn1111111", source="csv", syn=syn, auto_delete=False
+        self.patch_download_entity.assert_called_once_with(syn_id="syn1111111", syn=syn)
+        self.patch_entity_to_df.assert_called_once_with(
+            entity=self.patch_download_entity.return_value,
+            syn_id="syn1111111",
+            source="csv",
+            syn=syn,
         )
         self.patch_standardize_column_names.assert_called_once_with(
-            df=self.patch_get_entity_as_df.return_value
+            df=self.patch_entity_to_df.return_value
         )
         self.patch_standardize_values.assert_called_once_with(
             df=self.patch_standardize_column_names.return_value
@@ -1170,11 +1208,15 @@ class TestProcessDataset:
             syn=syn,
             upload=True,
         )
-        self.patch_get_entity_as_df.assert_called_once_with(
-            syn_id="syn1111111", source="csv", syn=syn, auto_delete=False
+        self.patch_download_entity.assert_called_once_with(syn_id="syn1111111", syn=syn)
+        self.patch_entity_to_df.assert_called_once_with(
+            entity=self.patch_download_entity.return_value,
+            syn_id="syn1111111",
+            source="csv",
+            syn=syn,
         )
         self.patch_standardize_column_names.assert_called_once_with(
-            df=self.patch_get_entity_as_df.return_value
+            df=self.patch_entity_to_df.return_value
         )
         self.patch_standardize_values.assert_called_once_with(
             df=self.patch_standardize_column_names.return_value
@@ -1228,11 +1270,15 @@ class TestProcessDataset:
             syn=syn,
             upload=False,
         )
-        self.patch_get_entity_as_df.assert_called_once_with(
-            syn_id="syn1111111", source="csv", syn=syn, auto_delete=False
+        self.patch_download_entity.assert_called_once_with(syn_id="syn1111111", syn=syn)
+        self.patch_entity_to_df.assert_called_once_with(
+            entity=self.patch_download_entity.return_value,
+            syn_id="syn1111111",
+            source="csv",
+            syn=syn,
         )
         self.patch_standardize_column_names.assert_called_once_with(
-            df=self.patch_get_entity_as_df.return_value
+            df=self.patch_entity_to_df.return_value
         )
         self.patch_standardize_values.assert_called_once_with(
             df=self.patch_standardize_column_names.return_value
@@ -1334,11 +1380,15 @@ class TestProcessDataset:
             syn=syn,
             upload=False,
         )
-        self.patch_get_entity_as_df.assert_called_once_with(
-            syn_id="syn1111111", source="csv", syn=syn, auto_delete=False
+        self.patch_download_entity.assert_called_once_with(syn_id="syn1111111", syn=syn)
+        self.patch_entity_to_df.assert_called_once_with(
+            entity=self.patch_download_entity.return_value,
+            syn_id="syn1111111",
+            source="csv",
+            syn=syn,
         )
         self.patch_standardize_column_names.assert_called_once_with(
-            df=self.patch_get_entity_as_df.return_value
+            df=self.patch_entity_to_df.return_value
         )
         self.patch_standardize_values.assert_called_once_with(
             df=self.patch_standardize_column_names.return_value
@@ -1481,7 +1531,8 @@ class TestProcessDataset:
                 syn=syn,
                 upload=False,
             )
-        self.patch_get_entity_as_df.assert_not_called()
+        self.patch_download_entity.assert_not_called()
+        self.patch_entity_to_df.assert_not_called()
         self.patch_standardize_column_names.assert_not_called()
         self.patch_standardize_values.assert_not_called()
         self.patch_custom_transform.assert_not_called()
@@ -2413,7 +2464,27 @@ def test_process_dataset_reads_gzipped_tsv(syn: synapseclient.Synapse, tmp_path)
 
 
 class TestAutoDelete:
-    """AG-2248: optional cleanup of downloaded inputs and staging JSON."""
+    """Optional cleanup of downloaded inputs and staging JSON."""
+
+    @pytest.fixture(autouse=True)
+    def _mock_io(self):
+        """Patch extract and load calls shared across auto-delete tests."""
+        df = pd.DataFrame({"a": [1]})
+        with (
+            patch.object(
+                extract, "download_entity", return_value=MagicMock()
+            ) as download_mock,
+            patch.object(extract, "entity_to_df", return_value=df) as to_df_mock,
+            patch.object(
+                extract, "delete_cached_download", return_value=True
+            ) as delete_input_mock,
+            patch.object(load, "load", return_value=("synOUT", 1)) as load_mock,
+        ):
+            self.download_mock = download_mock
+            self.to_df_mock = to_df_mock
+            self.delete_input_mock = delete_input_mock
+            self.load_mock = load_mock
+            yield
 
     def _dataset(self, files: list, **extra) -> dict[str, Any]:
         body = {
@@ -2435,22 +2506,15 @@ class TestAutoDelete:
         load_side_effect: Callable | None = None,
         **extra,
     ):
-        df = pd.DataFrame({"a": [1]})
-        with ExitStack() as stack:
-            stack.enter_context(
-                patch.object(extract, "get_entity_as_df", return_value=df)
-            )
-            load_mock = stack.enter_context(
-                patch.object(load, "load", return_value=("synOUT", 1))
-            )
-            if load_side_effect is not None:
-                load_mock.side_effect = load_side_effect
-            if gx_runner is not None:
-                stack.enter_context(
-                    patch.object(
-                        process, "GreatExpectationsRunner", return_value=gx_runner
-                    )
-                )
+        """Run process_dataset for a test chunk using the shared I/O mocks."""
+        if load_side_effect is not None:
+            self.load_mock.side_effect = load_side_effect
+        gx_ctx = (
+            patch.object(process, "GreatExpectationsRunner", return_value=gx_runner)
+            if gx_runner is not None
+            else does_not_raise()
+        )
+        with gx_ctx:
             result = process.process_dataset(
                 dataset_obj=self._dataset(files, **extra),
                 staging_path=str(staging),
@@ -2458,39 +2522,40 @@ class TestAutoDelete:
                 syn=syn,
                 upload=upload,
             )
-        return result, load_mock
+        return result, self.load_mock
 
-    def test_passes_auto_delete_to_extract(
+    def test_calls_delete_cached_download_when_auto_delete_true(
         self, syn: synapseclient.Synapse, tmp_path: Path
     ):
         staging = tmp_path / "staging"
         staging.mkdir()
-        df = pd.DataFrame({"a": [1]})
-        with (
-            patch.object(extract, "get_entity_as_df", return_value=df) as get_df,
-            patch.object(load, "load", return_value=("synOUT", 1)),
-        ):
-            process.process_dataset(
-                dataset_obj=self._dataset(
-                    [
-                        {
-                            "name": "input_file",
-                            "id": "syn1",
-                            "format": "csv",
-                            "auto_delete": True,
-                        }
-                    ]
-                ),
-                staging_path=str(staging),
-                gx_folder="synGX",
-                syn=syn,
-                upload=False,
-            )
-        get_df.assert_called_once_with(
-            syn_id="syn1", source="csv", syn=syn, auto_delete=True
+        self._process(
+            syn,
+            staging,
+            [
+                {
+                    "name": "input_file",
+                    "id": "syn1",
+                    "format": "csv",
+                    "auto_delete": True,
+                }
+            ],
+        )
+        self.download_mock.assert_called_once_with(syn_id="syn1", syn=syn)
+        self.to_df_mock.assert_called_once_with(
+            entity=self.download_mock.return_value,
+            syn_id="syn1",
+            source="csv",
+            syn=syn,
+        )
+        self.delete_input_mock.assert_called_once_with(
+            entity=self.download_mock.return_value,
+            syn_id="syn1",
+            source="csv",
+            syn=syn,
         )
 
-    def test_auto_delete_output_true_removes_staging_json(
+    def test_skips_delete_cached_download_when_auto_delete_omitted(
         self, syn: synapseclient.Synapse, tmp_path: Path
     ):
         staging = tmp_path / "staging"
@@ -2499,9 +2564,26 @@ class TestAutoDelete:
             syn,
             staging,
             [{"name": "input_file", "id": "syn1", "format": "csv"}],
-            auto_delete_output=True,
         )
+        self.delete_input_mock.assert_not_called()
+
+    def test_auto_delete_output_true_removes_staging_json(
+        self,
+        syn: synapseclient.Synapse,
+        tmp_path: Path,
+        caplog: pytest.LogCaptureFixture,
+    ):
+        staging = tmp_path / "staging"
+        staging.mkdir()
+        with caplog.at_level(logging.INFO):
+            self._process(
+                syn,
+                staging,
+                [{"name": "input_file", "id": "syn1", "format": "csv"}],
+                auto_delete_output=True,
+            )
         assert not (staging / "chunk.json").exists()
+        assert "Deleted staging output" in caplog.text
 
     def test_auto_delete_output_omitted_leaves_staging_json(
         self, syn: synapseclient.Synapse, tmp_path: Path
@@ -2573,8 +2655,10 @@ class TestAutoDelete:
     ):
         staging = tmp_path / "staging"
         staging.mkdir()
+        failing_path = MagicMock()
+        failing_path.unlink.side_effect = OSError("nope")
         with (
-            patch.object(process.Path, "unlink", side_effect=OSError("nope")),
+            patch.object(extract, "Path", return_value=failing_path),
             caplog.at_level(logging.WARNING),
         ):
             self._process(

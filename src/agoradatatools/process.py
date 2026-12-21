@@ -277,12 +277,14 @@ def process_dataset(
         entity_name = entity["name"]
         file_ids.append(entity_id)
 
-        df = extract.get_entity_as_df(
-            syn_id=entity_id,
-            source=entity_format,
-            syn=syn,
-            auto_delete=entity.get("auto_delete", False),
+        syn_entity = extract.download_entity(syn_id=entity_id, syn=syn)
+        df = extract.entity_to_df(
+            entity=syn_entity, syn_id=entity_id, source=entity_format, syn=syn
         )
+        if entity.get("auto_delete", False):
+            extract.delete_cached_download(
+                entity=syn_entity, syn_id=entity_id, source=entity_format, syn=syn
+            )
         df = utils.standardize_column_names(df=df)
         df = utils.standardize_values(df=df)
         raw_entities[entity_name] = df
@@ -398,10 +400,8 @@ def process_dataset(
         )
 
     if dataset_obj[dataset_name].get("auto_delete_output"):
-        try:
-            Path(output_path).unlink()
-        except OSError as exc:
-            logger.warning("Failed to delete %s: %s", output_path, exc)
+        if extract.delete_file(output_path):
+            logger.info("Deleted staging output %s", output_path)
 
     return dataset_report if gx_enabled else None
 
