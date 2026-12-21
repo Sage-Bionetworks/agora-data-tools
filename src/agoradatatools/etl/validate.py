@@ -47,15 +47,19 @@ def _validate_one(name: str, df: pd.DataFrame, spec: InputSpec) -> list[str]:
     """Run one spec against one frame and return every violation message.
 
     Missing columns trigger an immediate return of the raised error, without
-    checking column rules. If there are no missing columns, the function goes
-    on to check all column rules in the spec and collects all error messages
-    for all rules into a list before returning. If there were no errors,
-    returns an empty list.
+    checking column rules or emptiness. If the required columns are present
+    but the frame has no rows, the function returns an empty-file error
+    without checking column rules. Otherwise it checks all column rules in
+    the spec and collects all error messages for all rules into a list
+    before returning. If there were no errors, returns an empty list.
     """
     try:
         check_required_columns(df, name, spec.required_columns)
     except ValueError as error:
         return [str(error)]
+
+    if df.empty:
+        return [f"Dataset '{name}' is empty"]
 
     messages = []
     try:
