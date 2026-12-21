@@ -783,8 +783,9 @@ def release(
 def audit(config_path: str = input_path_arg) -> None:
     """Report source files in the config that aren't the latest version in Synapse. Only reads from Synapse.
 
-    Credentials come from ~/.synapseConfig or the SYNAPSE_AUTH_TOKEN environment variable. Exits with code 1 if
-    any source file is outdated or couldn't be checked.
+    Credentials come from ~/.synapseConfig or the SYNAPSE_AUTH_TOKEN environment variable. Every file is checked
+    and the full report is printed; afterwards the command exits with code 1 if the report lists any outdated
+    files or files it couldn't check, and 0 otherwise.
 
     Args:
         config_path (str): Path to the configuration file to audit.
