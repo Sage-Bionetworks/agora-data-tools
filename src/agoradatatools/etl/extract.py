@@ -1,3 +1,6 @@
+import logging
+from pathlib import Path
+
 import pandas as pd
 import synapseclient
 import yaml
@@ -6,45 +9,147 @@ from synapseclient.models import query
 
 from agoradatatools.etl.utils import to_async
 
+logger = logging.getLogger(__name__)
+
+
+def delete_file(path: str | Path) -> bool:
+    """Delete a local file, logging a warning if removal fails.
+
+    Args:
+        path (str | Path): Local file path to remove.
+
+    Returns:
+        bool: True if the file was deleted, False if removal failed.
+    """
+    try:
+        Path(path).unlink()
+    except OSError as exc:
+        logger.warning("Failed to delete %s: %s", path, exc)
+        return False
+    return True
+
+
+def download_entity(syn_id: str, syn: synapseclient.Synapse):
+    """Download a Synapse entity by ID and optional version.
+
+    Args:
+        syn_id (str): Synapse ID, optionally with dot-separated version
+            (e.g. syn12345.2).
+        syn (synapseclient.Synapse): Synapse client session.
+
+    Returns:
+        The Synapse entity returned by synapseclient.operations.get.
+    """
+    syn_id_version = syn_id.split(".")
+    synapse_id = syn_id_version[0]
+    version = int(syn_id_version[1]) if len(syn_id_version) > 1 else None
+    return get(synapse_id=synapse_id, version_number=version, synapse_client=syn)
+
+
+def entity_to_df(
+    entity: object,
+    syn_id: str,
+    source: str,
+    syn: synapseclient.Synapse,
+) -> pd.DataFrame:
+    """Convert a downloaded Synapse entity into a pandas DataFrame.
+
+    Args:
+        entity (object): Synapse entity returned by download_entity.
+        syn_id (str): Synapse ID of the entity (used for table queries).
+        source (str): Source format (table, csv, tsv, feather, json, yaml).
+        syn (synapseclient.Synapse): Synapse client session.
+
+    Returns:
+        pd.DataFrame: DataFrame loaded from the entity.
+    """
+    if source == "table":
+        return read_table_into_df(table_id=syn_id, syn=syn)
+    if source == "csv":
+        return read_csv_into_df(csv_path=entity.path)
+    if source == "tsv":
+        return read_tsv_into_df(tsv_path=entity.path)
+    if source == "feather":
+        return read_feather_into_df(feather_path=entity.path)
+    if source == "json":
+        return read_json_into_df(json_path=entity.path)
+    if source == "yaml":
+        return read_yaml_into_df(yaml_path=entity.path)
+    raise ValueError("File type not supported.")
+
+
+def delete_cached_download(
+    entity: object,
+    syn_id: str,
+    source: str,
+    syn: synapseclient.Synapse,
+) -> bool:
+    """Delete a downloaded entity file if it lives inside the Synapse cache.
+
+    Tables have no local file and are skipped. Files outside the Synapse cache
+    root are left untouched so user-chosen downloads are never removed.
+
+    Args:
+        entity (object): Synapse entity returned by download_entity.
+        syn_id (str): Synapse ID used for logging.
+        source (str): Source format (e.g. csv, tsv, table).
+        syn (synapseclient.Synapse): Synapse client session whose cache root
+            defines the safe deletion boundary.
+
+    Returns:
+        bool: True if a cached file was deleted, False otherwise.
+    """
+    path = None if source == "table" else getattr(entity, "path", None)
+    if not path:
+        logger.info("No local file to delete for %s", syn_id)
+        return False
+
+    cache = getattr(syn, "cache", None)
+    cache_root_dir = getattr(cache, "cache_root_dir", None)
+    if not cache_root_dir:
+        logger.info("Skipping delete for %s: Synapse cache root is unavailable", syn_id)
+        return False
+
+    resolved_path = Path(path).resolve()
+    resolved_cache_root = Path(cache_root_dir).resolve()
+    if not resolved_path.is_relative_to(resolved_cache_root):
+        logger.info(
+            "Skipping delete for %s: %s is outside Synapse cache %s",
+            syn_id,
+            path,
+            resolved_cache_root,
+        )
+        return False
+
+    return delete_file(path)
+
 
 def get_entity_as_df(
-    syn_id: str, source: str, syn: synapseclient.Synapse
+    syn_id: str,
+    source: str,
+    syn: synapseclient.Synapse,
+    auto_delete: bool = False,
 ) -> pd.DataFrame:
     """
     1. Creates and logs into synapseclient session (if not provided)
     2. Gets synapse entity from id string (and version number if provided)
     3. Converts data source to pd.Dataframe
+    4. If auto_delete, deletes the local download (tables have no local file)
 
     Args:
         syn_id (str): Synapse ID of entity to be loaded to df
         source (str): the source of the data to be loaded to df
         syn (synapseclient.Synapse): synapseclient.Synapse session object.
+        auto_delete (bool): If True, delete the local download after reading
+            when it is inside the Synapse cache.
 
     Returns:
         pd.DataFrame: data frame generated from data source provided
     """
-
-    syn_id_version = syn_id.split(".")
-    synapse_id = syn_id_version[0]
-    version = int(syn_id_version[1]) if len(syn_id_version) > 1 else None
-
-    entity = get(synapse_id=synapse_id, version_number=version, synapse_client=syn)
-
-    if source == "table":
-        dataset = read_table_into_df(table_id=syn_id, syn=syn)
-    elif source == "csv":
-        dataset = read_csv_into_df(csv_path=entity.path)
-    elif source == "tsv":
-        dataset = read_tsv_into_df(tsv_path=entity.path)
-    elif source == "feather":
-        dataset = read_feather_into_df(feather_path=entity.path)
-    elif source == "json":
-        dataset = read_json_into_df(json_path=entity.path)
-    elif source == "yaml":
-        dataset = read_yaml_into_df(yaml_path=entity.path)
-    else:
-        raise ValueError("File type not supported.")
-
+    entity = download_entity(syn_id=syn_id, syn=syn)
+    dataset = entity_to_df(entity=entity, syn_id=syn_id, source=source, syn=syn)
+    if auto_delete:
+        delete_cached_download(entity=entity, syn_id=syn_id, source=source, syn=syn)
     return dataset
 
 
