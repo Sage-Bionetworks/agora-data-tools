@@ -13,7 +13,6 @@ from agoradatatools.etl.validation_utils import (
     NotEmptyRule,
     NumericRule,
     raise_on_duplicate_keys,
-    reject_empty_dataframe,
     validate_one_to_one_mapping,
 )
 
@@ -30,7 +29,6 @@ RULES = {column: [NotEmptyRule()] for column in COLUMNS}
 RULES["result_order"] = [NotEmptyRule(), NumericRule()]
 
 CHECKS = [
-    reject_empty_dataframe,
     lambda df: validate_one_to_one_mapping(df, "model", "model_group"),
     lambda df: validate_one_to_one_mapping(df, "model", "model_type"),
     lambda df: raise_on_duplicate_keys(

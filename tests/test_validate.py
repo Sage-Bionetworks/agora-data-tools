@@ -130,6 +130,28 @@ class TestValidateOne:
         assert "not_empty" not in joined
         assert "multiple colB values" in joined
 
+    def test_header_only_frame_is_reported_as_empty(self) -> None:
+        """A frame with the required columns but no rows is empty, not a rule failure."""
+
+        def exploding_check(df: pd.DataFrame) -> None:
+            raise AssertionError("checks should not run on an empty frame")
+
+        spec = InputSpec(
+            required_columns=["a"],
+            column_rules={"a": [NotEmptyRule()]},
+            checks=(exploding_check,),
+        )
+        df = pd.DataFrame({"a": pd.Series(dtype=object)})
+        messages = _validate_one("custom", df, spec)
+        assert messages == ["In dataset 'custom': is empty"]
+
+    def test_empty_frame_with_missing_columns_reports_missing_columns(self) -> None:
+        """A zero-row frame missing required columns reports the missing columns."""
+        df = pd.DataFrame()
+        messages = _validate_one("data_1", df, TEST_SPECS["data_1"])
+        assert len(messages) == 1
+        assert "Missing required columns in data_1" in messages[0]
+
 
 class TestValidateInputs:
     """Tests for validate_inputs across a dict of frames."""
@@ -211,5 +233,20 @@ class TestValidateInputs:
         with pytest.raises(
             ADTDataValidationError,
             match=f"Missing required columns in {name}.*{missing_column}",
+        ):
+            validate_inputs({name: df})
+
+    @pytest.mark.parametrize("name", sorted(INPUT_SPECS))
+    def test_every_spec_rejects_a_header_only_file(self, name: str) -> None:
+        """A header-only file fails as empty for every registered spec."""
+        df = pd.DataFrame(
+            {
+                column: pd.Series(dtype=object)
+                for column in INPUT_SPECS[name].required_columns
+            }
+        )
+        with pytest.raises(
+            ADTDataValidationError,
+            match=f"In dataset '{name}': is empty",
         ):
             validate_inputs({name: df})

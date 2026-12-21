@@ -3,12 +3,7 @@
 Read by model_details, model_overview, and disease_correlation.
 """
 
-from agoradatatools.etl.validation_utils import (
-    InputSpec,
-    NotEmptyRule,
-    UniqueRule,
-    reject_empty_dataframe,
-)
+from agoradatatools.etl.validation_utils import InputSpec, NotEmptyRule, UniqueRule
 
 COLUMNS = [
     "model",
@@ -36,10 +31,7 @@ RULES = {
     "model": [NotEmptyRule(), UniqueRule()],
 }
 
-CHECKS = [reject_empty_dataframe]
-
 SPEC = InputSpec(
     required_columns=COLUMNS,
     column_rules=RULES,
-    checks=CHECKS,
 )

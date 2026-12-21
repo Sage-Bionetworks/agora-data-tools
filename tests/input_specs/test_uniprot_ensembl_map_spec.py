@@ -23,14 +23,6 @@ def test_valid_frame_passes() -> None:
     validate_inputs({"uniprot_ensembl_map": valid_frame()})
 
 
-def test_empty_file_with_headers_fails() -> None:
-    """A header-only file is rejected as empty."""
-    with pytest.raises(
-        ADTDataValidationError, match="In dataset 'uniprot_ensembl_map': is empty"
-    ):
-        validate_inputs({"uniprot_ensembl_map": valid_frame().iloc[:0]})
-
-
 @pytest.mark.parametrize("column", ["uniprot_id", "ensembl_gene_id"])
 @pytest.mark.parametrize("blank", ["", None, np.nan])
 def test_blank_value_fails_not_empty(column: str, blank: str | float | None) -> None:

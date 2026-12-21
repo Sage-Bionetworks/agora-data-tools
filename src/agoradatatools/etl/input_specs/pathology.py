@@ -11,7 +11,6 @@ from agoradatatools.etl.validation_utils import (
     NonNegativeRule,
     NotEmptyRule,
     NumericRule,
-    reject_empty_dataframe,
 )
 
 COLUMNS = [
@@ -30,10 +29,7 @@ RULES = {
     "age_death": [NotEmptyRule(), NumericRule(), NonNegativeRule()],
 }
 
-CHECKS = [reject_empty_dataframe]
-
 SPEC = InputSpec(
     required_columns=COLUMNS,
     column_rules=RULES,
-    checks=CHECKS,
 )

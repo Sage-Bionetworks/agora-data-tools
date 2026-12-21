@@ -4,7 +4,6 @@ from agoradatatools.etl.validation_utils import (
     InputSpec,
     MatchesRegexRule,
     NotEmptyRule,
-    reject_empty_dataframe,
 )
 
 COLUMNS = [
@@ -17,10 +16,7 @@ RULES = {
     "ensembl_gene_id": [NotEmptyRule(), MatchesRegexRule(value=r"^ENS(MUS)?G[0-9]+$")],
 }
 
-CHECKS = [reject_empty_dataframe]
-
 SPEC = InputSpec(
     required_columns=COLUMNS,
     column_rules=RULES,
-    checks=CHECKS,
 )
