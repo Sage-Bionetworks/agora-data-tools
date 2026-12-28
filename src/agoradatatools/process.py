@@ -6,8 +6,9 @@ import inspect
 from pathlib import Path
 import synapseclient
 from pandas import DataFrame
-from typer import Argument, BadParameter, Option, Typer
+from typer import Argument, BadParameter, Exit, Option, Typer, echo
 
+from agoradatatools.audit import audit_config, format_report
 from agoradatatools.errors import ADTDataProcessingError, ADTDataValidationError
 from agoradatatools.etl import extract, load, transform, utils, validate
 from agoradatatools.gx import GreatExpectationsRunner
@@ -776,6 +777,27 @@ def release(
         file_id,
         file_version,
     )
+
+
+@app.command()
+def audit(config_path: str = input_path_arg) -> None:
+    """Report source files in the config that aren't the latest version in Synapse. Only reads from Synapse.
+
+    Credentials come from ~/.synapseConfig or the SYNAPSE_AUTH_TOKEN environment variable. Every file is checked
+    and the full report is printed; afterwards the command exits with code 1 if the report lists any outdated
+    files or files it couldn't check, and 0 otherwise.
+
+    Args:
+        config_path (str): Path to the configuration file to audit.
+    """
+    # Each lookup logs two httpx requests at INFO, which would bury the report.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    syn = utils._login_to_synapse()
+    config = utils._get_config(config_path=config_path)
+    result = audit_config(syn=syn, config=config)
+    echo(format_report(result=result, config_path=config_path))
+    if result.outdated or result.errors:
+        raise Exit(code=1)
 
 
 validate_file_arg = Argument(
