@@ -7,29 +7,12 @@ from agoradatatools.errors import ADTDataValidationError
 from agoradatatools.etl.validate import validate_inputs
 
 
-def valid_frame() -> pd.DataFrame:
-    """One well-formed genotype label map row."""
-    return pd.DataFrame(
-        {
-            "model": ["3xTg-AD"],
-            "model_group": ["3xTg-AD"],
-            "display_label": ["3xTg-AD"],
-            "genotype": ["3xTg-AD_carrier"],
-            "result_order": [2],
-            "model_type": ["Familial AD"],
-        }
-    )
-
-
-def test_valid_frame_passes() -> None:
-    """A well-formed row satisfies the spec."""
-    validate_inputs({"genotype_label_map": valid_frame()})
-
-
 @pytest.mark.parametrize("column", ["model_group", "model_type"])
-def test_model_must_map_to_one_value(column: str) -> None:
+def test_model_must_map_to_one_value(
+    column: str, valid_frames: dict[str, pd.DataFrame]
+) -> None:
     """One model mapping to two values of model_group or model_type fails."""
-    df = pd.concat([valid_frame()] * 2, ignore_index=True)
+    df = pd.concat([valid_frames["genotype_label_map"]] * 2, ignore_index=True)
     # Distinct genotypes so the duplicate (model, genotype) check does not fire first.
     df["genotype"] = ["g1", "g2"]
     df[column] = ["a", "b"]
@@ -40,9 +23,9 @@ def test_model_must_map_to_one_value(column: str) -> None:
         validate_inputs({"genotype_label_map": df})
 
 
-def test_duplicate_model_genotype_fails() -> None:
+def test_duplicate_model_genotype_fails(valid_frames: dict[str, pd.DataFrame]) -> None:
     """A repeated (model, genotype) pair is rejected."""
-    df = pd.concat([valid_frame()] * 2, ignore_index=True)
+    df = pd.concat([valid_frames["genotype_label_map"]] * 2, ignore_index=True)
     with pytest.raises(
         ADTDataValidationError,
         match="duplicate \\(model, genotype\\)",
@@ -50,9 +33,11 @@ def test_duplicate_model_genotype_fails() -> None:
         validate_inputs({"genotype_label_map": df})
 
 
-def test_shared_control_genotype_across_models_is_allowed() -> None:
+def test_shared_control_genotype_across_models_is_allowed(
+    valid_frames: dict[str, pd.DataFrame]
+) -> None:
     """The same genotype string may appear under two models."""
-    df = pd.concat([valid_frame()] * 2, ignore_index=True)
+    df = pd.concat([valid_frames["genotype_label_map"]] * 2, ignore_index=True)
     df["model"] = ["m1", "m2"]
     df["model_group"] = ["g1", "g2"]
     validate_inputs({"genotype_label_map": df})

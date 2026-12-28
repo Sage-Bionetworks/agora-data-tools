@@ -7,38 +7,21 @@ from agoradatatools.errors import ADTDataValidationError
 from agoradatatools.etl.validate import validate_inputs
 
 
-def valid_frame() -> pd.DataFrame:
-    """One well-formed row with both mouse and human identifiers."""
-    return pd.DataFrame(
-        {
-            "model": ["3xTg-AD"],
-            "mouse_gene_symbol": ["App"],
-            "mouse_ensembl_id": ["ENSMUSG00000022892"],
-            "allele": ["Allele1"],
-            "allele_type": ["Transgenic"],
-            "mgi_allele_id": ["2672831"],
-            "human_gene_symbol": ["APP"],
-            "human_ensembl_id": ["ENSG00000142192"],
-        }
-    )
-
-
-def test_valid_frame_passes() -> None:
-    """A well-formed row satisfies the spec."""
-    validate_inputs({"model_genetic_modifications": valid_frame()})
-
-
-def test_mouse_only_allele_with_null_human_id_passes() -> None:
+def test_mouse_only_allele_with_null_human_id_passes(
+    valid_frames: dict[str, pd.DataFrame]
+) -> None:
     """Human identifiers may be null on a mouse-only allele."""
-    df = valid_frame()
+    df = valid_frames["model_genetic_modifications"]
     df["human_gene_symbol"] = [None]
     df["human_ensembl_id"] = [None]
     validate_inputs({"model_genetic_modifications": df})
 
 
-def test_human_ensembl_id_must_match_ensg() -> None:
+def test_human_ensembl_id_must_match_ensg(
+    valid_frames: dict[str, pd.DataFrame]
+) -> None:
     """A mouse Ensembl id in human_ensembl_id fails the ENSG regex."""
-    df = valid_frame()
+    df = valid_frames["model_genetic_modifications"]
     df["human_ensembl_id"] = ["ENSMUSG00000022892"]
     with pytest.raises(
         ADTDataValidationError,
@@ -47,9 +30,11 @@ def test_human_ensembl_id_must_match_ensg() -> None:
         validate_inputs({"model_genetic_modifications": df})
 
 
-def test_mouse_ensembl_id_must_match_ensmusg() -> None:
+def test_mouse_ensembl_id_must_match_ensmusg(
+    valid_frames: dict[str, pd.DataFrame]
+) -> None:
     """A human Ensembl id in mouse_ensembl_id fails the ENSMUSG regex."""
-    df = valid_frame()
+    df = valid_frames["model_genetic_modifications"]
     df["mouse_ensembl_id"] = ["ENSG00000142192"]
     with pytest.raises(
         ADTDataValidationError,
