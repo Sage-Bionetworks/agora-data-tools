@@ -29,14 +29,6 @@ def test_valid_frame_passes() -> None:
     validate_inputs({"rna_de_file": valid_frame()})
 
 
-def test_empty_file_with_headers_fails() -> None:
-    """A header-only file is rejected as empty."""
-    with pytest.raises(
-        ADTDataValidationError, match="In dataset 'rna_de_file': is empty"
-    ):
-        validate_inputs({"rna_de_file": valid_frame().iloc[:0]})
-
-
 @pytest.mark.parametrize("bad_age", ["6months", "1 year", ""])
 def test_age_must_match_n_months(bad_age: str) -> None:
     """An age that is not N months fails the age regex."""

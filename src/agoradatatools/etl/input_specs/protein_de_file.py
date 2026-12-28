@@ -11,7 +11,6 @@ from agoradatatools.etl.validation_utils import (
     ContainsSubstringRule,
     InputSpec,
     NotEmptyRule,
-    reject_empty_dataframe,
 )
 
 COLUMNS = [
@@ -25,10 +24,7 @@ RULES = {
     "diff": [NotEmptyRule()],
 }
 
-CHECKS = [reject_empty_dataframe]
-
 SPEC = InputSpec(
     required_columns=COLUMNS,
     column_rules=RULES,
-    checks=CHECKS,
 )

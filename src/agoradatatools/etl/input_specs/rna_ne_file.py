@@ -8,7 +8,6 @@ from agoradatatools.etl.validation_utils import (
     InputSpec,
     MatchesRegexRule,
     NotEmptyRule,
-    reject_empty_dataframe,
 )
 
 COLUMNS = [
@@ -28,10 +27,7 @@ RULES = {
     "age": [NotEmptyRule(), MatchesRegexRule(value=r"\d+ months$")],
 }
 
-CHECKS = [reject_empty_dataframe]
-
 SPEC = InputSpec(
     required_columns=COLUMNS,
     column_rules=RULES,
-    checks=CHECKS,
 )

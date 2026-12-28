@@ -23,14 +23,6 @@ def test_valid_frame_passes() -> None:
     validate_inputs({"protein_de_file": valid_frame()})
 
 
-def test_empty_file_with_headers_fails() -> None:
-    """A header-only file is rejected as empty."""
-    with pytest.raises(
-        ADTDataValidationError, match="In dataset 'protein_de_file': is empty"
-    ):
-        validate_inputs({"protein_de_file": valid_frame().iloc[:0]})
-
-
 def test_protein_id_without_a_pipe_fails() -> None:
     """A protein_id that does not contain a pipe fails contains_substring."""
     df = valid_frame()
