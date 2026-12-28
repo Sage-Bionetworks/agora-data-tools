@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -39,6 +40,100 @@ TEST_SPECS: dict[str, InputSpec] = {
     ),
     "data_2": InputSpec(required_columns=["colC", "colD"]),
 }
+
+
+# Rule name -> columns of values that each break that rule. Every rule type used
+# by a real spec needs an entry.
+FAILING_COLUMNS: dict[str, list[list]] = {
+    "not_empty": [[""], [None], [np.nan]],
+    "numeric": [["not_a_number"]],
+    "non_negative": [[-1]],
+    "one_of": [["not_an_allowed_value"]],
+    "contains_substring": [["@@@"]],
+    "matches_regex": [["@@@"]],
+    "unique": [["same", "same"]],
+}
+
+# Spec -> column -> rules it must have. Rules with a value are (rule name, value).
+# Maintained by hand on purpose: the generic failing-value test gets its cases from
+# the specs, so this table is what catches a rule being removed or changed.
+EXPECTED_RULES: dict[str, dict[str, set]] = {
+    "biomarkers": {"age_death": {"not_empty", "numeric", "non_negative"}},
+    "genotype_label_map": {
+        "model": {"not_empty"},
+        "model_group": {"not_empty"},
+        "display_label": {"not_empty"},
+        "genotype": {"not_empty"},
+        "result_order": {"not_empty", "numeric"},
+        "model_type": {"not_empty"},
+    },
+    "immunohisto_measure_order": {"key": {"not_empty"}, "items": {"not_empty"}},
+    "load2_harmonized_metadata": {
+        "individualid": {"not_empty"},
+        "genotype": {"not_empty"},
+    },
+    "marmo_biomarker_measure_info": {
+        "result_column": {"not_empty"},
+        "evidence_type": {"not_empty"},
+        "display_order": {"not_empty", "numeric", "non_negative"},
+    },
+    "marmo_biomaterial_metadata": {
+        "biomaterialid": {"unique"},
+        "collectionage": {"numeric", "non_negative"},
+    },
+    "marmo_genotype_label_map": {
+        "model": {"not_empty"},
+        "genotype": {"not_empty"},
+        "display_label": {"not_empty"},
+        "result_order": {"not_empty", "numeric", "non_negative"},
+    },
+    "marmo_individual_metadata": {
+        "individualid": {"not_empty"},
+        "genotype": {"not_empty"},
+        "sex": {"not_empty"},
+    },
+    "marmo_model_metadata": {
+        "model": {"not_empty"},
+        "ensembl_gene_id": {"not_empty", ("matches_regex", r"^ENSCJAG\d+$")},
+    },
+    "marmo_results": {"biomaterialid": {"not_empty"}, "individualid": {"not_empty"}},
+    "model_genetic_modifications": {
+        "model": {"not_empty"},
+        "mouse_gene_symbol": {"not_empty"},
+        "mouse_ensembl_id": {"not_empty", ("matches_regex", r"^ENSMUSG[0-9]+$")},
+        "allele": {"not_empty"},
+        "allele_type": {"not_empty"},
+        "mgi_allele_id": {"not_empty"},
+        "human_ensembl_id": {("matches_regex", r"^ENSG[0-9]+$")},
+    },
+    "model_metadata": {"model": {"not_empty", "unique"}},
+    "mouse_gene_metadata": {
+        "ensembl_gene_id": {"not_empty", ("matches_regex", r"^ENS(MUS)?G[0-9]+$")},
+    },
+    "pathology": {"age_death": {"not_empty", "numeric", "non_negative"}},
+    "protein_de_file": {
+        "protein_id": {"not_empty", ("contains_substring", "|")},
+        "diff": {"not_empty"},
+    },
+    "protein_ne_file": {"individualid": {"not_empty"}},
+    "rna_de_file": {"age": {"not_empty", ("matches_regex", r"\d+ months$")}},
+    "rna_ne_file": {
+        "model": {"not_empty"},
+        "age": {"not_empty", ("matches_regex", r"\d+ months$")},
+    },
+    "uniprot_ensembl_map": {
+        "uniprot_id": {"not_empty"},
+        "ensembl_gene_id": {"not_empty", ("matches_regex", r"^ENS(MUS)?G[0-9]+$")},
+    },
+}
+
+
+def _describe_rule(rule: ColumnRule) -> str | tuple:
+    """Return a rule in the form EXPECTED_RULES uses, ignoring the order of allowed values."""
+    value = getattr(rule, "value", None)
+    if value is None:
+        return rule.rule
+    return (rule.rule, value if isinstance(value, str) else frozenset(value))
 
 
 class TestLoadInputSpecs:
@@ -213,3 +308,48 @@ class TestValidateInputs:
             match=f"Missing required columns in {name}.*{missing_column}",
         ):
             validate_inputs({name: df})
+
+
+class TestInputSpecColumnRules:
+    """Registry-wide tests for the column rules on every real input spec."""
+
+    @pytest.mark.parametrize(
+        "name, column, rule_name, values",
+        [
+            (name, column, rule.rule, values)
+            for name in sorted(INPUT_SPECS)
+            for column, rules in INPUT_SPECS[name].column_rules.items()
+            for rule in rules
+            for values in FAILING_COLUMNS.get(rule.rule, [None])
+        ],
+    )
+    def test_every_column_rule_rejects_a_failing_value(
+        self, name: str, column: str, rule_name: str, values: list | None
+    ) -> None:
+        """A value that breaks a rule is reported with its spec, column and rule.
+
+        The placeholder values in other columns may break their own rules. Only the
+        message for this column and rule is checked.
+        """
+        assert values is not None, f"Add a FAILING_COLUMNS entry for {rule_name}"
+        df = pd.DataFrame(
+            {col: ["x"] * len(values) for col in INPUT_SPECS[name].required_columns}
+        )
+        df[column] = values
+        with pytest.raises(
+            ADTDataValidationError,
+            match=f"'{name}', column '{column}': .* violate rule '{rule_name}'",
+        ):
+            validate_inputs({name: df})
+
+    @pytest.mark.parametrize("name", sorted(INPUT_SPECS.keys() | EXPECTED_RULES.keys()))
+    def test_column_rules_match_expected(self, name: str) -> None:
+        """Each spec has exactly the rules in EXPECTED_RULES.
+
+        If a rule change is intentional, update EXPECTED_RULES to match.
+        """
+        actual = {
+            column: {_describe_rule(rule) for rule in rules}
+            for column, rules in INPUT_SPECS[name].column_rules.items()
+        }
+        assert actual == EXPECTED_RULES.get(name, {})

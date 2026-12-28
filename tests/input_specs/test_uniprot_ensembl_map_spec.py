@@ -1,6 +1,5 @@
 """Tests for the uniprot_ensembl_map input spec."""
 
-import numpy as np
 import pandas as pd
 import pytest
 
@@ -21,19 +20,6 @@ def valid_frame() -> pd.DataFrame:
 def test_valid_frame_passes() -> None:
     """A well-formed row satisfies the spec."""
     validate_inputs({"uniprot_ensembl_map": valid_frame()})
-
-
-@pytest.mark.parametrize("column", ["uniprot_id", "ensembl_gene_id"])
-@pytest.mark.parametrize("blank", ["", None, np.nan])
-def test_blank_value_fails_not_empty(column: str, blank: str | float | None) -> None:
-    """A blank in either required column is reported as not_empty."""
-    df = valid_frame()
-    df[column] = [blank]
-    with pytest.raises(
-        ADTDataValidationError,
-        match=f"'uniprot_ensembl_map', column '{column}'.*not_empty",
-    ):
-        validate_inputs({"uniprot_ensembl_map": df})
 
 
 def test_human_ensembl_id_is_allowed() -> None:

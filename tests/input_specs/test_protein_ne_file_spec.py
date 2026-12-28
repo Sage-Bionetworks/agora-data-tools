@@ -28,14 +28,3 @@ def test_empty_file_with_headers_fails() -> None:
         ADTDataValidationError, match="In dataset 'protein_ne_file': is empty"
     ):
         validate_inputs({"protein_ne_file": valid_frame().iloc[:0]})
-
-
-def test_blank_individualid_fails_not_empty() -> None:
-    """A blank individualid is reported as not_empty."""
-    df = valid_frame()
-    df["individualid"] = [""]
-    with pytest.raises(
-        ADTDataValidationError,
-        match="'protein_ne_file', column 'individualid'.*not_empty",
-    ):
-        validate_inputs({"protein_ne_file": df})

@@ -1,11 +1,9 @@
 """Tests for the genotype_label_map input spec."""
 
-import numpy as np
 import pandas as pd
 import pytest
 
 from agoradatatools.errors import ADTDataValidationError
-from agoradatatools.etl.input_specs.genotype_label_map import COLUMNS
 from agoradatatools.etl.validate import validate_inputs
 
 
@@ -26,30 +24,6 @@ def valid_frame() -> pd.DataFrame:
 def test_valid_frame_passes() -> None:
     """A well-formed row satisfies the spec."""
     validate_inputs({"genotype_label_map": valid_frame()})
-
-
-@pytest.mark.parametrize("column", COLUMNS)
-@pytest.mark.parametrize("blank", ["", None, np.nan])
-def test_blank_value_fails_not_empty(column: str, blank: str | float | None) -> None:
-    """A blank in any required column is reported as not_empty."""
-    df = valid_frame()
-    df[column] = [blank]
-    with pytest.raises(
-        ADTDataValidationError,
-        match=f"'genotype_label_map', column '{column}'.*not_empty",
-    ):
-        validate_inputs({"genotype_label_map": df})
-
-
-def test_non_numeric_result_order_fails() -> None:
-    """A non-numeric result_order is reported as numeric."""
-    df = valid_frame()
-    df["result_order"] = ["second"]
-    with pytest.raises(
-        ADTDataValidationError,
-        match="'genotype_label_map', column 'result_order'.*numeric",
-    ):
-        validate_inputs({"genotype_label_map": df})
 
 
 @pytest.mark.parametrize("column", ["model_group", "model_type"])

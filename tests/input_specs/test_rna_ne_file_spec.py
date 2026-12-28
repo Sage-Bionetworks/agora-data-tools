@@ -36,16 +36,6 @@ def test_empty_file_with_headers_fails() -> None:
         validate_inputs({"rna_ne_file": valid_frame().iloc[:0]})
 
 
-def test_blank_model_fails_not_empty() -> None:
-    """A blank model is reported as not_empty."""
-    df = valid_frame()
-    df["model"] = [""]
-    with pytest.raises(
-        ADTDataValidationError, match="'rna_ne_file', column 'model'.*not_empty"
-    ):
-        validate_inputs({"rna_ne_file": df})
-
-
 @pytest.mark.parametrize("bad_age", ["6months", "1 year", ""])
 def test_age_must_match_n_months(bad_age: str) -> None:
     """An age that is not N months fails the age regex."""

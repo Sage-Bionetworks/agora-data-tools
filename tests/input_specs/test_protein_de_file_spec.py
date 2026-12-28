@@ -29,26 +29,3 @@ def test_empty_file_with_headers_fails() -> None:
         ADTDataValidationError, match="In dataset 'protein_de_file': is empty"
     ):
         validate_inputs({"protein_de_file": valid_frame().iloc[:0]})
-
-
-def test_protein_id_without_a_pipe_fails() -> None:
-    """A protein_id that does not contain a pipe fails contains_substring."""
-    df = valid_frame()
-    df["protein_id"] = ["P27144"]
-    with pytest.raises(
-        ADTDataValidationError,
-        match="'protein_de_file', column 'protein_id'.*contains_substring",
-    ):
-        validate_inputs({"protein_de_file": df})
-
-
-@pytest.mark.parametrize("column", ["protein_id", "diff"])
-def test_blank_value_fails_not_empty(column: str) -> None:
-    """A blank protein_id or diff is reported as not_empty."""
-    df = valid_frame()
-    df[column] = [None]
-    with pytest.raises(
-        ADTDataValidationError,
-        match=f"'protein_de_file', column '{column}'.*not_empty",
-    ):
-        validate_inputs({"protein_de_file": df})

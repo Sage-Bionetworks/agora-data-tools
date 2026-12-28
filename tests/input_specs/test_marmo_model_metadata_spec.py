@@ -34,18 +34,6 @@ def test_blank_model_type_and_study_synid_are_allowed() -> None:
     validate_inputs({"marmo_model_metadata": df})
 
 
-@pytest.mark.parametrize("column", ["model", "ensembl_gene_id"])
-def test_blank_value_fails_not_empty(column: str) -> None:
-    """A blank model or ensembl_gene_id is reported as not_empty."""
-    df = valid_frame()
-    df[column] = [""]
-    with pytest.raises(
-        ADTDataValidationError,
-        match=f"'marmo_model_metadata', column '{column}'.*not_empty",
-    ):
-        validate_inputs({"marmo_model_metadata": df})
-
-
 def test_non_marmoset_ensembl_gene_id_fails() -> None:
     """A human ENSG id fails the marmoset ENSCJAG regex."""
     df = valid_frame()
