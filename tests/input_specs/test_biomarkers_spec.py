@@ -17,7 +17,7 @@ def valid_frame() -> pd.DataFrame:
             "measurement": [1.5],
             "units": ["pg/mL"],
             "age_death": [4],
-            "tissue": ["Plasma"],
+            "tissue": ["plasma"],
             "sex": ["female"],
             "genotype": ["5xFAD_carrier"],
             "individual_id": ["12345"],
@@ -28,6 +28,61 @@ def valid_frame() -> pd.DataFrame:
 def test_valid_frame_passes() -> None:
     """A well-formed biomarkers row satisfies the spec."""
     validate_inputs({"biomarkers": valid_frame()})
+
+
+@pytest.mark.parametrize("column", ["model", "type", "tissue", "units"])
+@pytest.mark.parametrize("blank", ["", None, np.nan])
+def test_blank_grouping_key_fails_not_empty(
+    column: str, blank: str | float | None
+) -> None:
+    """A blank grouping key is reported as not_empty."""
+    df = valid_frame()
+    df[column] = [blank]
+    with pytest.raises(
+        ADTDataValidationError,
+        match=f"'biomarkers', column '{column}'.*not_empty",
+    ):
+        validate_inputs({"biomarkers": df})
+
+
+@pytest.mark.parametrize("sex", ["female", "male"])
+def test_valid_sex_passes(sex: str) -> None:
+    """Allowed lowercase sex values pass."""
+    df = valid_frame()
+    df["sex"] = [sex]
+    validate_inputs({"biomarkers": df})
+
+
+@pytest.mark.parametrize("bad_sex", ["Female", "unknown", ""])
+def test_invalid_sex_fails_one_of(bad_sex: str) -> None:
+    """An unexpected sex value is reported as one_of."""
+    df = valid_frame()
+    df["sex"] = [bad_sex]
+    with pytest.raises(
+        ADTDataValidationError,
+        match="'biomarkers', column 'sex'.*one_of",
+    ):
+        validate_inputs({"biomarkers": df})
+
+
+@pytest.mark.parametrize("tissue", ["cerebral cortex", "hippocampus", "plasma"])
+def test_valid_tissue_passes(tissue: str) -> None:
+    """Allowed lowercase tissue values pass."""
+    df = valid_frame()
+    df["tissue"] = [tissue]
+    validate_inputs({"biomarkers": df})
+
+
+@pytest.mark.parametrize("bad_tissue", ["Plasma", "liver"])
+def test_invalid_tissue_fails_one_of(bad_tissue: str) -> None:
+    """An unexpected tissue value is reported as one_of."""
+    df = valid_frame()
+    df["tissue"] = [bad_tissue]
+    with pytest.raises(
+        ADTDataValidationError,
+        match="'biomarkers', column 'tissue'.*one_of",
+    ):
+        validate_inputs({"biomarkers": df})
 
 
 @pytest.mark.parametrize("blank", ["", None, np.nan])

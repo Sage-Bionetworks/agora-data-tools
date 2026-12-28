@@ -16,8 +16,8 @@ def valid_frame() -> pd.DataFrame:
             "model": ["5xFAD"],
             "genotype": ["5xFAD_carrier"],
             "age": ["4 months"],
-            "sex": ["female"],
-            "tissue": ["hippocampus"],
+            "sex": ["Female"],
+            "tissue": ["Hippocampus"],
             "individualid": ["12345"],
         }
     )
@@ -52,4 +52,44 @@ def test_age_must_match_n_months(bad_age: str) -> None:
     df = valid_frame()
     df["age"] = [bad_age]
     with pytest.raises(ADTDataValidationError, match="'rna_ne_file', column 'age'"):
+        validate_inputs({"rna_ne_file": df})
+
+
+@pytest.mark.parametrize("sex", ["Female", "Male"])
+def test_valid_sex_passes(sex: str) -> None:
+    """Allowed sex values pass."""
+    df = valid_frame()
+    df["sex"] = [sex]
+    validate_inputs({"rna_ne_file": df})
+
+
+@pytest.mark.parametrize("bad_sex", ["Females", "female", ""])
+def test_invalid_sex_fails_one_of(bad_sex: str) -> None:
+    """An unexpected sex value is reported as one_of."""
+    df = valid_frame()
+    df["sex"] = [bad_sex]
+    with pytest.raises(
+        ADTDataValidationError, match="'rna_ne_file', column 'sex'.*one_of"
+    ):
+        validate_inputs({"rna_ne_file": df})
+
+
+@pytest.mark.parametrize(
+    "tissue", ["Cerebral Cortex", "Hippocampus", "Right Cerebral Hemisphere"]
+)
+def test_valid_tissue_passes(tissue: str) -> None:
+    """Allowed tissue values pass."""
+    df = valid_frame()
+    df["tissue"] = [tissue]
+    validate_inputs({"rna_ne_file": df})
+
+
+@pytest.mark.parametrize("bad_tissue", ["hippocampus", "Hemibrain", ""])
+def test_invalid_tissue_fails_one_of(bad_tissue: str) -> None:
+    """An unexpected tissue value is reported as one_of."""
+    df = valid_frame()
+    df["tissue"] = [bad_tissue]
+    with pytest.raises(
+        ADTDataValidationError, match="'rna_ne_file', column 'tissue'.*one_of"
+    ):
         validate_inputs({"rna_ne_file": df})

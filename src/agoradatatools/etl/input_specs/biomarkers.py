@@ -11,6 +11,7 @@ from agoradatatools.etl.validation_utils import (
     NonNegativeRule,
     NotEmptyRule,
     NumericRule,
+    OneOfRule,
 )
 
 COLUMNS = [
@@ -26,7 +27,12 @@ COLUMNS = [
 ]
 
 RULES = {
+    "model": [NotEmptyRule()],
+    "type": [NotEmptyRule()],
+    "units": [NotEmptyRule()],
     "age_death": [NotEmptyRule(), NumericRule(), NonNegativeRule()],
+    "tissue": [NotEmptyRule(), OneOfRule({"cerebral cortex", "hippocampus", "plasma"})],
+    "sex": [OneOfRule({"female", "male"})],
 }
 
 SPEC = InputSpec(

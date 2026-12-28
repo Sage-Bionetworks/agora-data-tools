@@ -8,6 +8,7 @@ from agoradatatools.etl.validation_utils import (
     InputSpec,
     MatchesRegexRule,
     NotEmptyRule,
+    OneOfRule,
     reject_empty_dataframe,
 )
 
@@ -26,6 +27,10 @@ COLUMNS = [
 RULES = {
     "model": [NotEmptyRule()],
     "age": [NotEmptyRule(), MatchesRegexRule(value=r"\d+ months$")],
+    "sex": [OneOfRule({"Female", "Male"})],
+    "tissue": [
+        OneOfRule({"Cerebral Cortex", "Hippocampus", "Right Cerebral Hemisphere"})
+    ],
 }
 
 CHECKS = [reject_empty_dataframe]

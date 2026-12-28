@@ -10,7 +10,9 @@ this stage.
 from agoradatatools.etl.validation_utils import (
     ContainsSubstringRule,
     InputSpec,
+    NonNegativeRule,
     NotEmptyRule,
+    NumericRule,
     reject_empty_dataframe,
 )
 
@@ -22,7 +24,8 @@ COLUMNS = [
 
 RULES = {
     "protein_id": [NotEmptyRule(), ContainsSubstringRule("|")],
-    "diff": [NotEmptyRule()],
+    "diff": [NotEmptyRule(), NumericRule()],
+    "padj": [NumericRule(), NonNegativeRule()],
 }
 
 CHECKS = [reject_empty_dataframe]

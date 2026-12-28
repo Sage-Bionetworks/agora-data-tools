@@ -3,7 +3,12 @@
 Read by transform_marmo_details.
 """
 
-from agoradatatools.etl.validation_utils import InputSpec, NotEmptyRule
+from agoradatatools.etl.validation_utils import (
+    InputSpec,
+    NotEmptyRule,
+    OneOfRule,
+    UniqueRule,
+)
 
 COLUMNS = [
     "individualid",
@@ -12,9 +17,9 @@ COLUMNS = [
 ]
 
 RULES = {
-    "individualid": [NotEmptyRule()],
+    "individualid": [NotEmptyRule(), UniqueRule()],
     "genotype": [NotEmptyRule()],
-    "sex": [NotEmptyRule()],
+    "sex": [NotEmptyRule(), OneOfRule({"female", "male"})],
 }
 
 SPEC = InputSpec(
