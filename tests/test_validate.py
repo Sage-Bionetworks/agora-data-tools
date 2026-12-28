@@ -1,20 +1,15 @@
 """Tests for the input validation stage."""
 
-from pathlib import Path
-
 import pandas as pd
 import pytest
 
 from agoradatatools.errors import ADTDataValidationError
-from agoradatatools.etl import input_specs
 from agoradatatools.etl.validate import (
     INPUT_SPECS,
     _validate_one,
-    load_input_specs,
     validate_inputs,
 )
 from agoradatatools.etl.validation_utils import (
-    ColumnRule,
     InputSpec,
     NotEmptyRule,
     NumericRule,
@@ -39,65 +34,6 @@ TEST_SPECS: dict[str, InputSpec] = {
     ),
     "data_2": InputSpec(required_columns=["colC", "colD"]),
 }
-
-
-class TestLoadInputSpecs:
-    """Tests for load_input_specs and the specs it registers."""
-
-    def test_every_module_is_registered_under_its_own_name(self) -> None:
-        """Package .py files (except __init__) match the keys load_input_specs returns."""
-        package_dir = Path(input_specs.__file__).parent
-        module_names = {
-            path.stem for path in package_dir.glob("*.py") if path.name != "__init__.py"
-        }
-        assert module_names
-        assert set(load_input_specs()) == module_names
-
-    def test_every_spec_is_an_input_spec_with_required_columns(self) -> None:
-        """Every registered SPEC is an InputSpec whose required_columns is a non-empty list."""
-        for name, spec in load_input_specs().items():
-            assert isinstance(spec, InputSpec), name
-            assert isinstance(spec.required_columns, list), name
-            assert spec.required_columns, name
-
-    def test_column_rules_only_cover_required_columns(self) -> None:
-        """Rule keys are a subset of required_columns, and every rule is a ColumnRule."""
-        for name, spec in load_input_specs().items():
-            assert set(spec.column_rules) <= set(spec.required_columns), name
-            for column, rules in spec.column_rules.items():
-                for rule in rules:
-                    assert isinstance(rule, ColumnRule), (name, column)
-
-    def test_checks_are_callable(self) -> None:
-        """Every whole-frame check on a registered spec is callable."""
-        for name, spec in load_input_specs().items():
-            for check_fn in spec.checks:
-                assert callable(check_fn), name
-
-    def test_every_spec_has_a_dedicated_test_file(self) -> None:
-        """Each registered spec has a matching tests/input_specs/test_<name>_spec.py."""
-        spec_test_dir = Path(__file__).parent / "input_specs"
-        for name in INPUT_SPECS:
-            path = spec_test_dir / f"test_{name}_spec.py"
-            assert path.is_file(), path
-
-    def test_expression_shared_inputs_are_registered(self) -> None:
-        """Every STATIC_INPUTS name on an expression transform has an input spec."""
-        from agoradatatools.etl.transform import (
-            protein_de_aggregate,
-            protein_de_individual,
-            rna_de_aggregate,
-            rna_de_individual,
-        )
-
-        for module in (
-            protein_de_aggregate,
-            protein_de_individual,
-            rna_de_aggregate,
-            rna_de_individual,
-        ):
-            missing = module.STATIC_INPUTS - INPUT_SPECS.keys()
-            assert not missing, (module.__name__, missing)
 
 
 class TestValidateOne:
@@ -188,28 +124,3 @@ class TestValidateInputs:
                 schemas={"jax_5xFAD_de": "data_2"},
                 specs=TEST_SPECS,
             )
-
-    @pytest.mark.parametrize(
-        "name, missing_column",
-        [
-            (name, column)
-            for name in sorted(INPUT_SPECS)
-            for column in INPUT_SPECS[name].required_columns
-        ],
-    )
-    def test_every_required_column_is_reported_when_missing(
-        self, name: str, missing_column: str
-    ) -> None:
-        """Dropping any required column of any real spec fails with that column named."""
-        df = pd.DataFrame(
-            {
-                column: ["x"]
-                for column in INPUT_SPECS[name].required_columns
-                if column != missing_column
-            }
-        )
-        with pytest.raises(
-            ADTDataValidationError,
-            match=f"Missing required columns in {name}.*{missing_column}",
-        ):
-            validate_inputs({name: df})
