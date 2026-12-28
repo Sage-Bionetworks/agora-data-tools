@@ -196,6 +196,19 @@ class TestInputSpecColumns:
         ):
             validate_inputs({name: df})
 
+    # Listed by hand so that removing the check from a spec fails this test.
+    @pytest.mark.parametrize(
+        "name", ["protein_de_file", "protein_ne_file", "rna_de_file", "rna_ne_file"]
+    )
+    def test_empty_data_file_is_rejected(
+        self, name: str, valid_frames: dict[str, pd.DataFrame]
+    ) -> None:
+        """A data file with headers but no rows is rejected as empty."""
+        with pytest.raises(
+            ADTDataValidationError, match=f"In dataset '{name}': is empty"
+        ):
+            validate_inputs({name: valid_frames[name].iloc[:0]})
+
 
 class TestInputSpecColumnRules:
     """Registry-wide tests for the column rules on every real input spec."""

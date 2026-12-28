@@ -84,11 +84,12 @@ def valid_frames() -> dict[str, pd.DataFrame]:
                 "display_order": [3],
             }
         ),
+        # collectionageunits may be blank. The transform interprets empty units.
         "marmo_biomaterial_metadata": pd.DataFrame(
             {
                 "biomaterialid": ["BM001", "BM002"],
                 "collectionage": [18, 24],
-                "collectionageunits": ["months", "months"],
+                "collectionageunits": ["months", ""],
             }
         ),
         "marmo_genotype_label_map": pd.DataFrame(
