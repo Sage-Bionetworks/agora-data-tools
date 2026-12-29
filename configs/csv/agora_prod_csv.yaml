@@ -1,0 +1,34 @@
+destination: &dest syn12177492  # prod
+staging_path: ./staging/agora/csv
+gx_folder: syn52948668          # prod
+gx_table: syn60527066           # prod
+team_images_id: syn12861877
+
+# Reusable file reference anchors used by datasets below.
+files:
+  - &ui_config            { name: ui_config            , format: json  , id: syn73695287.8  }
+  - &nominated_drugs      { name: nominated_drugs      , format: json  , id: syn73695286.5  }
+  - &nominated_targets    { name: nominated_targets    , format: json  , id: syn73695285.4  }
+
+datasets:
+  - nominated_drugs:
+      files:
+        - <<: *ui_config
+        - <<: *nominated_drugs
+      final_format: csv
+      destination: *dest
+      custom_transformations:
+        transform_ct_to_csv:
+          ui_config_page: "Nominated Drugs"
+      gx_enabled: false
+
+  - nominated_targets:
+      files:
+        - <<: *ui_config
+        - <<: *nominated_targets
+      final_format: csv
+      destination: *dest
+      custom_transformations:
+        transform_ct_to_csv:
+          ui_config_page: "Nominated Targets"
+      gx_enabled: false

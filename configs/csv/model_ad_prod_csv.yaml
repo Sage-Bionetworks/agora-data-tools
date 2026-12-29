@@ -1,0 +1,83 @@
+destination: &dest syn51498088 # prod
+staging_path: ./staging/model_ad/csv
+gx_folder: syn63141014           # prod
+gx_table: syn71888383            # prod
+app_base_url: &app_base_url https://modeladexplorer.org/
+
+# Reusable file reference anchors used by datasets below.
+files:
+  - &ui_config            { name: ui_config            , format: json  , id: syn74698698.6 }
+  - &disease_correlation  { name: disease_correlation  , format: json  , id: syn74698688.1 }
+  - &marmo_overview       { name: marmo_overview       , format: json  , id: syn78387278.1 }
+  - &model_overview       { name: model_overview       , format: json  , id: syn74698713.5 }
+  - &protein_de_aggregate { name: protein_de_aggregate , format: json  , id: syn78387287.1 }
+  - &rna_de_aggregate     { name: rna_de_aggregate     , format: json  , id: syn74699359.5 }
+
+datasets:
+  - disease_correlation_consensus_network_modules:
+      files:
+        - <<: *ui_config
+        - <<: *disease_correlation
+      final_format: csv
+      destination: *dest
+      custom_transformations:
+        transform_ct_to_csv:
+          ui_config_page: "Disease Correlation"
+          ui_config_dropdown: "CONSENSUS NETWORK MODULES"
+          explode_fields: [ correlation, adj_p_val ]
+          explode_column_name: heatmap
+      gx_enabled: false
+
+  - marmoset_model_overview:
+      files:
+        - <<: *ui_config
+        - <<: *marmo_overview
+      final_format: csv
+      destination: *dest
+      custom_transformations:
+        transform_ct_to_csv:
+          ui_config_page: "Marmoset Model Overview"
+          link_internal_base_url: *app_base_url
+      gx_enabled: false
+
+  - mouse_model_overview:
+      files:
+        - <<: *ui_config
+        - <<: *model_overview
+      final_format: csv
+      destination: *dest
+      custom_transformations:
+        transform_ct_to_csv:
+          ui_config_page: "Mouse Model Overview"
+          link_internal_base_url: *app_base_url
+      gx_enabled: false
+
+  - differential_expression_protein_differential_expression:
+      files:
+        - <<: *ui_config
+        - <<: *protein_de_aggregate
+      final_format: csv
+      destination: *dest
+      custom_transformations:
+        transform_ct_to_csv:
+          ui_config_page: "Differential Expression"
+          ui_config_dropdown: "PROTEIN - DIFFERENTIAL EXPRESSION"
+          explode_fields: [ log2_fc, adj_p_val ]
+          explode_column_name: heatmap
+          export_link_text_fields: [name]
+      gx_enabled: false
+
+  - differential_expression_rna_differential_expression:
+      files:
+        - <<: *ui_config
+        - <<: *rna_de_aggregate
+      final_format: csv
+      destination: *dest
+      custom_transformations:
+        transform_ct_to_csv:
+          ui_config_page: "Differential Expression"
+          ui_config_dropdown: "RNA - DIFFERENTIAL EXPRESSION"
+          explode_fields: [ log2_fc, adj_p_val ]
+          explode_column_name: heatmap
+          export_link_text_fields: [name]
+      gx_enabled: false
