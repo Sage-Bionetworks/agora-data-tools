@@ -11,7 +11,7 @@ files:
   - &ens_to_symbol_map            { name: ens_to_symbol_map            , format: csv  , id: syn78854995.1 }
   # QTL Results
   - &variant_maf                  { name: variant_maf                  , format: tsv  , id: syn78857004.1 }
-  - &eqtl_results_file            { name: eqtl_results_file            , format: tsv  , id: syn78770673.1 }
+  - &eqtl_results_file            { name: eqtl_results_file            , format: tsv  , id: syn79145241.1 }
   # Expression Results
 
 
@@ -26,7 +26,7 @@ datasets:
         - columns
         - filters
 
-  - eqtl_results:
+  - eQTL_result_PsychAD_PFC_Astro_chr1_with_pvalue_filter_transform_eqtl_results:
       files:
         - <<: *eqtl_cell_label_map
         - <<: *ens_to_symbol_map
@@ -36,5 +36,5 @@ datasets:
         transform_eqtl_results:
           cell_type_id: astro
       final_format: json
-      destination: *dest
+      destination: syn79227788
       gx_enabled: false
