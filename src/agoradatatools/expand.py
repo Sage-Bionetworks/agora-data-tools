@@ -363,10 +363,9 @@ def _find_matching_files(
                 )
                 continue
 
-        out_name = (
-            f"{spec.dataset_name}_"
-            f"{_stem_without_format_extensions(name, spec.folder_format)}"
-        )
+        stem = _stem_without_format_extensions(name, spec.folder_format)
+        suffix = spec.transform_fn or f"{spec.dataset_name}_result"
+        out_name = f"{stem}_{suffix}"
         _check_dataset_name_is_safe(out_name)
         used_names = _remember_name(used_names, out_name)
         kept.append((out_name, syn_id, version, groups))

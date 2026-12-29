@@ -131,14 +131,14 @@ class TestExpandConfig:
         assert "Skipped skip_me.txt (did not match pattern)" in caplog.text
         assert _dataset_names(expanded) == [
             "leftover",
-            "cohort_data_Astro_chr1",
-            "cohort_data_Astro_chr2",
-            "sample_data_PFC_n1",
-            "sample_data_PFC_n2",
+            "Astro_chr1_transform_whatever",
+            "Astro_chr2_transform_whatever",
+            "PFC_n1_transform_other",
+            "PFC_n2_transform_other",
         ]
         assert expanded["datasets"][0] == _leftover()
 
-        first = _body(expanded, "cohort_data_Astro_chr1")
+        first = _body(expanded, "Astro_chr1_transform_whatever")
         assert "folders" not in first
         assert first["files"] == [
             {"name": "ref", "format": "csv", "id": "synREF.1"},
@@ -150,7 +150,7 @@ class TestExpandConfig:
         assert first["gx_suite"] == "cohort_data"
         assert first["gx_enabled"] is False
 
-        sample = _body(expanded, "sample_data_PFC_n2")
+        sample = _body(expanded, "PFC_n2_transform_other")
         assert sample["files"] == [
             {"name": "results_file", "format": "csv", "id": "syn444.1"}
         ]
@@ -179,7 +179,7 @@ class TestExpandConfig:
             return_value=[("Astro_chr1.tsv.gz", "syn111", 2)],
         ):
             expanded = expand_config(config, MagicMock())
-        body = _body(expanded, "results_Astro_chr1")
+        body = _body(expanded, "Astro_chr1_transform_whatever")
         assert body["files"][-1] == {
             "name": "results_file",
             "format": "tsv",
@@ -207,7 +207,7 @@ class TestExpandConfig:
             return_value=[("Astro.tsv", "syn111", 1)],
         ):
             expanded = expand_config(config, MagicMock())
-        body = _body(expanded, "results_Astro")
+        body = _body(expanded, "Astro_transform_whatever")
         assert body["gx_suite"] == "shared_suite"
         assert body["custom_transformations"] == {
             "transform_whatever": {"already": "set", "cohort": "Astro"}
@@ -228,7 +228,7 @@ class TestExpandConfig:
             return_value=[("Astro.tsv", "syn111", 1)],
         ):
             expanded = expand_config(_config([dataset]), MagicMock())
-        body = _body(expanded, "results_Astro")
+        body = _body(expanded, "Astro_transform_whatever")
         assert "gx_suite" not in body
 
     def test_without_pattern_keeps_matching_format_and_skips_others(self, caplog):
@@ -257,10 +257,33 @@ class TestExpandConfig:
         ):
             expanded = expand_config(config, MagicMock())
         assert "Skipped README.md (does not match format tsv)" in caplog.text
-        assert _dataset_names(expanded) == ["results_a", "results_b"]
-        assert _body(expanded, "results_a")["custom_transformations"] == (
+        assert _dataset_names(expanded) == [
+            "a_transform_whatever",
+            "b_transform_whatever",
+        ]
+        assert _body(expanded, "a_transform_whatever")["custom_transformations"] == (
             "transform_whatever"
         )
+
+    def test_no_transform_names_dataset_with_dataset_name_result(self):
+        config = _config(
+            [
+                _folder_dataset(
+                    "results",
+                    "synFOLDER",
+                    "tsv",
+                    r"^a\.tsv$",
+                    None,
+                )
+            ]
+        )
+        with patch.object(
+            expand_mod,
+            "_list_folder_files",
+            return_value=[("a.tsv", "syn1", 1)],
+        ):
+            expanded = expand_config(config, MagicMock())
+        assert _dataset_names(expanded) == ["a_results_result"]
 
     def test_named_groups_have_no_fixed_vocabulary(self):
         config = _config(
@@ -293,12 +316,12 @@ class TestExpandConfig:
             side_effect=lambda _syn, fid: files[fid],
         ):
             expanded = expand_config(config, MagicMock())
-        assert _body(expanded, "left_foo_x9")["custom_transformations"] == {
+        assert _body(expanded, "foo_x9_transform_left")["custom_transformations"] == {
             "transform_left": {"alpha": "foo", "n": "9"}
         }
-        assert _body(expanded, "right_cortex__layer")["custom_transformations"] == {
-            "transform_right": {"region": "cortex", "label": "layer"}
-        }
+        assert _body(expanded, "cortex__layer_transform_right")[
+            "custom_transformations"
+        ] == {"transform_right": {"region": "cortex", "label": "layer"}}
 
     def test_empty_dataset_body_does_not_crash(self):
         config = _config([{"empty_entry": None}])
@@ -372,7 +395,7 @@ class TestExpandFailures:
                     ("a.tsv.gz", "syn2", 1),
                 ],
             ),
-            pytest.raises(ValueError, match="same dataset name results_a"),
+            pytest.raises(ValueError, match="same dataset name a_transform_whatever"),
         ):
             expand_config(config, MagicMock())
 
@@ -590,9 +613,9 @@ class TestExpandAndWrite:
         assert "Skipped notes.txt (did not match pattern)" in caplog.text
 
         loaded = utils._get_config(config_path=str(output_path))
-        chrom = _body(loaded, "cohort_data_Astro_chr1")["custom_transformations"][
-            "transform_whatever"
-        ]["chrom"]
+        chrom = _body(loaded, "Astro_chr1_transform_whatever")[
+            "custom_transformations"
+        ]["transform_whatever"]["chrom"]
         assert chrom == "1"
         assert isinstance(chrom, str)
 
