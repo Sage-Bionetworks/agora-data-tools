@@ -60,6 +60,25 @@ class TestTransformEqtlResults:
         assert ensembl_only["gene_symbol"] == "GENEC"
         assert ensembl_only["ensembl_gene_id"] == "ENSG00000000003"
 
+    @pytest.mark.parametrize(
+        "filename_cell_type, expected_id",
+        [
+            ("Astro", "astro"),
+            ("EN_L2_3_IT", "enl23it"),
+            ("IN_CGE_LAMP5_RELN", "incgelamp5reln"),
+        ],
+    )
+    def test_filename_cell_type_matches_label_map(
+        self, filename_cell_type: str, expected_id: str
+    ) -> None:
+        """A cell type taken from a results filename resolves to its label map id."""
+        datasets = self._load_datasets()
+        labels = datasets["eqtl_cell_label_map"].head(1).copy()
+        labels["cell_type_id"] = expected_id
+        datasets["eqtl_cell_label_map"] = labels
+        output_df = transform_eqtl_results(datasets, cell_type_id=filename_cell_type)
+        assert set(output_df["cell_type_id"]) == {expected_id}
+
     def test_unknown_cell_type_id_fails(self) -> None:
         """A cell_type_id that is not in the label map is rejected."""
         datasets = self._load_datasets()
