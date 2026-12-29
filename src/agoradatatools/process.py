@@ -10,12 +10,12 @@ from typer import Argument, BadParameter, Option, Typer
 
 from agoradatatools.errors import ADTDataProcessingError, ADTDataValidationError
 from agoradatatools.etl import extract, load, transform, utils, validate
+from agoradatatools.expand import assert_no_unexpanded_folders, expand_and_write
 from agoradatatools.gx import GreatExpectationsRunner
 from agoradatatools.logs import log_time
 from agoradatatools.reporter import ADTGXReporter, DatasetReport
 from agoradatatools.constants import Platform
 from synapseclient.models import Folder
-
 
 logger = logging.getLogger(__name__)
 
@@ -277,7 +277,14 @@ def process_dataset(
         entity_name = entity["name"]
         file_ids.append(entity_id)
 
-        df = extract.get_entity_as_df(syn_id=entity_id, source=entity_format, syn=syn)
+        syn_entity = extract.download_entity(syn_id=entity_id, syn=syn)
+        df = extract.entity_to_df(
+            entity=syn_entity, syn_id=entity_id, source=entity_format, syn=syn
+        )
+        if entity.get("auto_delete", False):
+            extract.delete_cached_download(
+                entity=syn_entity, syn_id=entity_id, source=entity_format, syn=syn
+            )
         df = utils.standardize_column_names(df=df)
         df = utils.standardize_values(df=df)
         raw_entities[entity_name] = df
@@ -383,17 +390,20 @@ def process_dataset(
                     syn_id=file_id, version=file_version
                 ),
             )
-        return dataset_report
 
-    else:
-        if upload:
-            file_id, file_version = load.load(
-                file_path=output_path,
-                provenance=provenance_ids,
-                destination=dataset_obj[dataset_name]["destination"],
-                syn=syn,
-            )
-        return None
+    elif upload:
+        load.load(
+            file_path=output_path,
+            provenance=provenance_ids,
+            destination=dataset_obj[dataset_name]["destination"],
+            syn=syn,
+        )
+
+    if dataset_obj[dataset_name].get("auto_delete_output"):
+        if extract.delete_file(output_path):
+            logger.info("Deleted staging output %s", output_path)
+
+    return dataset_report if gx_enabled else None
 
 
 def create_data_manifest(
@@ -519,6 +529,7 @@ def process_all_files(
         )
 
     config = utils._get_config(config_path=config_path)
+    assert_no_unexpanded_folders(config)
     datasets = config["datasets"]
     destination = config["destination"]
     gx_table = config["gx_table"]
@@ -828,6 +839,38 @@ def validate_file(
             )
         raise ADTDataValidationError(gx_runner.failure_message)
     logger.info(f"{file_path} passed the '{suite_name}' expectation suite.")
+
+
+expand_input_opt = Option(
+    ...,
+    "--input",
+    "-i",
+    help="Path to the expand config (an ordinary ADT config that may contain a folders key).",
+)
+expand_output_opt = Option(
+    ...,
+    "--output",
+    "-o",
+    help="Path to write the expanded config. Written only if expansion succeeds.",
+)
+
+
+@app.command()
+def expand(
+    input_path: str = expand_input_opt,
+    output_path: str = expand_output_opt,
+    auth_token: str = synapse_auth_opt,
+) -> None:
+    """Expand folders keys in a config into one dataset per matching Synapse file.
+
+    Args:
+        input_path: Path to the expand config.
+        output_path: Path to write the expanded config.
+        auth_token: Synapse authentication token. Defaults to environment variable
+            SYNAPSE_AUTH_TOKEN.
+    """
+    syn = utils._login_to_synapse(token=auth_token)
+    expand_and_write(input_path=input_path, output_path=output_path, syn=syn)
 
 
 if __name__ == "__main__":
