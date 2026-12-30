@@ -10,6 +10,10 @@ from agoradatatools.etl.validation_utils import validate_references_exist
 
 logger = logging.getLogger(__name__)
 
+# Offset for _signed_log_sort_key. Must be smaller than every nonzero beta and maf,
+# because values at or below it all get a sort key of 0.
+SORT_KEY_EPSILON = 1e-300
+
 OUTPUT_COLUMNS = [
     "variant",
     "variant_location",
@@ -55,6 +59,16 @@ def _effect_direction(beta: pd.Series) -> pd.Series:
     )
 
 
+def _signed_log_sort_key(values: pd.Series) -> pd.Series:
+    """Offset signed-log sort key, per EX-231.
+
+    sign(x) * (log10(|x|) - log10(epsilon)), or 0 when |x| <= epsilon. The offset
+    keeps the log term positive so that applying the sign preserves the order of x.
+    """
+    magnitude = values.abs().clip(lower=SORT_KEY_EPSILON)
+    return np.sign(values) * (np.log10(magnitude) - np.log10(SORT_KEY_EPSILON))
+
+
 def transform_eqtl_results(
     datasets: dict[str, pd.DataFrame], cell_type_id: str
 ) -> pd.DataFrame:
@@ -68,8 +82,9 @@ def transform_eqtl_results(
     assessed_allele and reference_allele is non_assessed_allele.
     assoc_p_val_numeric is log10 of p_value. A p_value of 0 uses log10 of the
     smallest positive float so the sort value is finite and smaller than
-    log10 of every positive p_value. Display fields beta, assoc_p_val and maf
-    are str() of the parsed floats.
+    log10 of every positive p_value. beta_numeric and maf_numeric are offset
+    signed-log sort keys, not the values themselves. Display fields beta,
+    assoc_p_val and maf are str() of the parsed floats.
     """
     labels = datasets["eqtl_cell_label_map"]
     validate_references_exist(
@@ -148,11 +163,11 @@ def transform_eqtl_results(
         results["start_position"],
         results["end_position"],
     )
-    results["beta_numeric"] = beta
+    results["beta_numeric"] = _signed_log_sort_key(beta)
     results["beta"] = beta.map(lambda value: str(float(value)))
     results["assoc_p_val_numeric"] = np.log10(p_for_log)
     results["assoc_p_val"] = p_value.map(lambda value: str(float(value)))
-    results["maf_numeric"] = maf_value
+    results["maf_numeric"] = _signed_log_sort_key(maf_value)
     results["maf"] = maf_value.map(lambda value: str(float(value)))
     results["minor_allele"] = results["assessed_allele"]
     results["reference_allele"] = results["non_assessed_allele"]
