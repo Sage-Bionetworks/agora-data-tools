@@ -111,3 +111,24 @@ class TestTransformEqtlResults:
         ]
         assert np.isfinite(zero_row["assoc_p_val_numeric"])
         assert zero_row["assoc_p_val_numeric"] < positive.min()
+
+    def test_beta_and_maf_sort_keys_preserve_order(self) -> None:
+        """Sort keys order like the original values, including tiny ones and 0."""
+        datasets = self._load_datasets()
+        template = datasets["eqtl_results_file"].iloc[[0]]
+        betas = [-2.5, -0.05, -1e-19, -1e-25, 0.0, 1e-25, 1e-19, 0.05, 2.5]
+        mafs = [0.0, 1e-25, 1e-19, 3.501e-4, 0.01, 0.1, 0.25, 0.4996, 0.5]
+        variants = [f"rs{i}" for i in range(1, len(betas) + 1)]
+        datasets["eqtl_results_file"] = pd.concat(
+            [template] * len(betas), ignore_index=True
+        ).assign(variant_id=variants, beta=betas)
+        datasets["variant_maf"] = pd.DataFrame({"variant_id": variants, "maf": mafs})
+
+        output_df = transform_eqtl_results(datasets, cell_type_id="astro")
+
+        assert output_df["beta"].astype(float).tolist() == betas
+        for column in ("beta_numeric", "maf_numeric"):
+            assert np.isfinite(output_df[column]).all()
+            assert (output_df[column].diff().dropna() > 0).all()
+        assert output_df.loc[betas.index(0.0), "beta_numeric"] == 0
+        assert output_df.loc[mafs.index(0.0), "maf_numeric"] == 0
