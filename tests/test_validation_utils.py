@@ -816,6 +816,20 @@ class TestRaiseOnDuplicateKeys:
             validation_utils.raise_on_duplicate_keys(df, ["a", "b", "c"], "shared key")
 
 
+class TestRejectEmptyDataframe:
+    """Tests for reject_empty_dataframe()."""
+
+    def test_raises_when_the_frame_has_no_rows(self) -> None:
+        """A header-only DataFrame is rejected as empty."""
+        df = pd.DataFrame({"a": pd.Series(dtype=str)})
+        with pytest.raises(ValueError, match="^is empty$"):
+            validation_utils.reject_empty_dataframe(df)
+
+    def test_passes_when_the_frame_has_rows(self) -> None:
+        """A DataFrame with at least one row is accepted."""
+        validation_utils.reject_empty_dataframe(pd.DataFrame({"a": ["x"]}))
+
+
 class TestValidateReferencesExist:
     """Tests for validate_references_exist()."""
 

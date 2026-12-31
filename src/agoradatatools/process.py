@@ -235,6 +235,57 @@ def _get_gx_nested_columns(dataset_obj: dict[str, dict[str, Any]]) -> list[str] 
     return dataset_obj[dataset_name].get("gx_nested_columns")
 
 
+def _write_output(
+    transform_result: DataFrame | dict | list,
+    final_format: str,
+    staging_path: str,
+    filename: str,
+    dataset_name: str,
+) -> str:
+    """Writes a transform result to staging_path in final_format.
+
+    A csv can only be written from a DataFrame, so a dict or list result raises. For json,
+    each result type has its own writer.
+
+    Args:
+        transform_result: The dataset's transform result.
+        final_format: The dataset's final_format, "json" or "csv". Other values are rejected
+            earlier, in process_dataset.
+        staging_path: Path to the staging directory.
+        filename: Name of the output file.
+        dataset_name: The dataset's name, used in error messages.
+
+    Returns:
+        str: Path to the written file.
+
+    Raises:
+        ADTDataProcessingError: If final_format is "csv" and transform_result is a dict
+            or list.
+    """
+    if final_format == "csv":
+        if isinstance(transform_result, (dict, list)):
+            raise ADTDataProcessingError(
+                f"Dataset '{dataset_name}' has final_format 'csv' but its transform produced a "
+                f"{type(transform_result).__name__}, which is not currently supported."
+            )
+        return load.df_to_csv(
+            df=transform_result, staging_path=staging_path, filename=filename
+        )
+
+    # final_format is "json": process_dataset checks SUPPORTED_FINAL_FORMATS before this.
+    if isinstance(transform_result, dict):
+        return load.dict_to_json(
+            data_as_dict=transform_result, staging_path=staging_path, filename=filename
+        )
+    if isinstance(transform_result, list):
+        return load.list_to_json(
+            data_as_list=transform_result, staging_path=staging_path, filename=filename
+        )
+    return load.df_to_json(
+        data_as_df=transform_result, staging_path=staging_path, filename=filename
+    )
+
+
 @log_time(func_name="process_dataset", logger=logger)
 def process_dataset(
     dataset_obj: dict,
@@ -271,6 +322,7 @@ def process_dataset(
     file_ids = []
 
     raw_entities = {}
+    schemas = {}
     for entity in dataset_obj[dataset_name]["files"]:
         entity_id = entity["id"]
         entity_format = entity["format"]
@@ -288,10 +340,12 @@ def process_dataset(
         df = utils.standardize_column_names(df=df)
         df = utils.standardize_values(df=df)
         raw_entities[entity_name] = df
+        schemas[entity_name] = entity.get("schema", entity_name)
 
     # Input specs are written against source column names, so validation runs before
-    # the dataset's column_rename.
-    validate.validate_inputs(raw_entities)
+    # the dataset's column_rename. schema defaults to name so unique files need no
+    # extra key; many-of-a-kind files share one spec via schema.
+    validate.validate_inputs(raw_entities, schemas)
 
     entities_as_df = {}
     for entity_name, df in raw_entities.items():
@@ -319,44 +373,23 @@ def process_dataset(
             data=transform_result, column_map=dataset_obj[dataset_name]["agora_rename"]
         )
 
-    output_filename = dataset_name + "." + final_format
-    if isinstance(transform_result, (dict, list)) and final_format == "csv":
-        raise ADTDataProcessingError(
-            f"Dataset '{dataset_name}' has final_format 'csv' but its transform produced a "
-            f"{type(transform_result).__name__}, which is not currently supported."
-        )
-    elif isinstance(transform_result, dict):
-        output_path = load.dict_to_json(
-            data_as_dict=transform_result,
-            staging_path=staging_path,
-            filename=output_filename,
-        )
-    elif isinstance(transform_result, list):
-        output_path = load.list_to_json(
-            data_as_list=transform_result,
-            staging_path=staging_path,
-            filename=output_filename,
-        )
-    elif final_format == "csv":
-        output_path = load.df_to_csv(
-            df=transform_result,
-            staging_path=staging_path,
-            filename=output_filename,
-        )
-    else:
-        output_path = load.df_to_json(
-            data_as_df=transform_result,
-            staging_path=staging_path,
-            filename=output_filename,
-        )
+    output_path = _write_output(
+        transform_result=transform_result,
+        final_format=final_format,
+        staging_path=staging_path,
+        filename=dataset_name + "." + final_format,
+        dataset_name=dataset_name,
+    )
 
     gx_enabled = dataset_obj[dataset_name].get("gx_enabled", False) and not skip_gx
+    gx_suite = dataset_obj[dataset_name].get("gx_suite", dataset_name)
 
     if gx_enabled:
         gx_runner = GreatExpectationsRunner(
             syn=syn,
             dataset_path=output_path,
             dataset_name=dataset_name,
+            expectation_suite_name=gx_suite,
             staging_path=staging_path,
             upload_folder=gx_folder if upload else None,
             nested_columns=_get_gx_nested_columns(dataset_obj),
@@ -764,7 +797,8 @@ validate_file_arg = Argument(
 suite_opt = Option(
     None,
     "--suite",
-    help="Name of the GX expectation suite to validate against. (Optional, defaults to the file name without its "
+    help="Name of the GX expectation suite to validate against. (Optional, defaults to the dataset's `gx_suite` "
+    "when --config is given and the dataset's config has `gx_suite`, otherwise to the file name without its "
     "extension, which is the dataset name for files written by `adt process`.)",
     show_default=False,
 )
@@ -773,7 +807,8 @@ validate_config_opt = Option(
     "--config",
     "-c",
     help="Path to the configuration file that produces this dataset. Used to look up the dataset's "
-    "`gx_nested_columns` and `staging_path`. Required for suites that validate nested columns. (Optional)",
+    "`gx_nested_columns`, `gx_suite` and `staging_path`. The file name without its extension must match the "
+    "dataset's name in the config. Required for suites that validate nested columns. (Optional)",
     show_default=False,
 )
 
@@ -790,33 +825,39 @@ def validate_file(
 
     Args:
         file_path (Path): Path to the processed data file to validate.
-        suite (str | None): Name of the GX expectation suite. Defaults to the file name without its extension.
-        config_path (str | None): Path to the configuration file, used to look up `gx_nested_columns`
-            and `staging_path`.
+        suite (str | None): Name of the GX expectation suite. Defaults to the dataset's `gx_suite` when
+            `config_path` is given and the dataset's config has `gx_suite`, otherwise to the file name
+            without its extension.
+        config_path (str | None): Path to the configuration file, used to look up `gx_nested_columns`,
+            `gx_suite` and `staging_path` for the dataset named like the file.
     """
-    suite_name = suite or file_path.stem
+    dataset_name = file_path.stem
+    suite_name = suite or dataset_name
     nested_columns = None
     staging_path = DEFAULT_STAGING_PATH
     if config_path:
         config = utils._get_config(config_path=config_path)
         try:
-            dataset_obj = _find_dataset(config=config, dataset_name=suite_name)
+            dataset_obj = _find_dataset(config=config, dataset_name=dataset_name)
         except ValueError as e:
             raise BadParameter(
-                f"{e} Check that --config is the config that produces this file, or pass --suite if the file "
-                "is named differently from its dataset.",
+                f"{e} Check that --config is the config that produces this file, or ensure the file's name "
+                "matches its dataset name.",
                 param_hint="--config",
             )
         nested_columns = _get_gx_nested_columns(dataset_obj)
+        if not suite:
+            suite_name = dataset_obj[dataset_name].get("gx_suite", dataset_name)
         staging_path = config.get("staging_path") or staging_path
 
     gx_runner = GreatExpectationsRunner(
         syn=None,
         dataset_path=str(file_path),
-        dataset_name=suite_name,
+        dataset_name=dataset_name,
         staging_path=staging_path,
         upload_folder=None,
         nested_columns=nested_columns,
+        expectation_suite_name=suite_name,
     )
     if not gx_runner.check_if_expectation_suite_exists():
         available = ", ".join(sorted(gx_runner.context.list_expectation_suite_names()))
