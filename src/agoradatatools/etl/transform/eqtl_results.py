@@ -85,7 +85,12 @@ def transform_eqtl_results(
     log10 of every positive p_value. beta_numeric and maf_numeric are offset
     signed-log sort keys, not the values themselves. Display fields beta,
     assoc_p_val and maf are str() of the parsed floats.
+
+    cell_type_id may be a label map id or the cell type from a results filename.
+    It is lowercased and underscores are removed before the lookup, so
+    EN_L2_3_IT matches enl23it.
     """
+    cell_type_id = cell_type_id.lower().replace("_", "")
     labels = datasets["eqtl_cell_label_map"]
     validate_references_exist(
         [cell_type_id],
