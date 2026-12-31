@@ -1,0 +1,2 @@
+chr	start	end	variant_id	non_assessed_allele	assessed_allele	target_gene	beta	p_value
+1	100	101	rs1	A	G	MISSING	0.5	0.01
