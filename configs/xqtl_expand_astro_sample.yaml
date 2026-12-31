@@ -1,0 +1,31 @@
+# Sample adt expand config: all 22 chromosomes for PsychAD PFC Astro eQTL results.
+# Expand with:
+#   adt expand --input configs/xqtl_expand_astro_sample.yaml --output staging/xqtl/expanded_astro_all_chr.yaml
+destination: &dest syn79227788 # eqtl_transform_results test folder
+staging_path: ./staging/xqtl
+gx_folder: syn74766208         # preprod
+gx_table: syn74766241          # preprod
+
+# Reusable file reference anchors shared by every expanded dataset.
+files:
+  - &eqtl_cell_label_map { name: eqtl_cell_label_map, format: csv, id: syn77171904.2 }
+  - &ens_to_symbol_map   { name: ens_to_symbol_map,   format: csv, id: syn78854995.1 }
+  - &variant_maf         { name: variant_maf,         format: tsv, id: syn78857004.1 }
+
+datasets:
+  - eqtl_results:
+      files:
+        - <<: *eqtl_cell_label_map
+        - <<: *ens_to_symbol_map
+        - <<: *variant_maf
+      folders:
+        - name: eqtl_results_file
+          id: syn78770548
+          format: tsv
+          pattern: '^eQTL_result_PsychAD_PFC_(?P<cell_type_id>Astro)_chr\d+_with_pvalue_filter\.tsv\.gz$'
+          auto_delete: true
+      custom_transformations: transform_eqtl_results
+      final_format: json
+      destination: *dest
+      gx_enabled: false
+      auto_delete_output: true
