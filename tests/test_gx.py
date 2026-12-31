@@ -61,6 +61,7 @@ class TestGreatExpectationsRunner:
         assert (
             self.good_runner.dataset_path == "./tests/test_assets/gx/metabolomics.json"
         )
+        assert self.good_runner.dataset_name == "metabolomics"
         assert self.good_runner.expectation_suite_name == "metabolomics"
         assert self.good_runner.staging_path == "./test_staging"
         assert self.good_runner.upload_folder == "test_folder"
@@ -83,6 +84,19 @@ class TestGreatExpectationsRunner:
         result = self.good_runner._get_data_context_location()
         assert result.endswith(expected_end)
 
+    def test_explicit_expectation_suite_name_overrides_dataset_name(self, syn):
+        runner = GreatExpectationsRunner(
+            syn=syn,
+            dataset_path="./tests/test_assets/gx/metabolomics.json",
+            dataset_name="metabolomics",
+            expectation_suite_name="shared_suite",
+            staging_path="./test_staging",
+            upload_folder="test_folder",
+            nested_columns=None,
+        )
+        assert runner.dataset_name == "metabolomics"
+        assert runner.expectation_suite_name == "shared_suite"
+
     def test_check_if_expectation_suite_exists_returns_false_when_the_expectation_suite_does_not_exist(
         self,
     ):
@@ -93,10 +107,14 @@ class TestGreatExpectationsRunner:
     ):
         assert self.good_runner.check_if_expectation_suite_exists() is True
 
-    def test_get_results_path(self):
+    def test_get_results_path_uses_build_report_name_for_the_filename(self):
+        """Verifies get_results_path() delegates filename construction to
+        _build_report_name() and copies the report to the name it returns. The naming
+        convention itself (matching vs. differing dataset/suite names) is covered
+        separately by TestBuildReportName, which needs none of this mocking.
+        """
         expected = (
-            self.good_runner.validations_path
-            + f"/test/path/to/{self.good_runner.expectation_suite_name}.html"
+            self.good_runner.validations_path + "/test/path/to/mocked_report.html"
         )
         mocked_checkpoint_result = mock.create_autospec(CheckpointResult)
         mocked_validation_result_identifier = mock.create_autospec(
@@ -115,13 +133,17 @@ class TestGreatExpectationsRunner:
             return_value=("test", "path", "to", "file"),
         ) as patch_list_validation_result_identifiers, patch.object(
             shutil, "copy"
-        ) as patch_copy:
+        ) as patch_copy, patch.object(
+            self.good_runner, "_build_report_name", return_value="mocked_report.html"
+        ) as patch_build_report_name:
             result = self.good_runner.get_results_path(mocked_checkpoint_result)
             patch_list_validation_result_identifiers.assert_called_once()
+            patch_build_report_name.assert_called_once_with(
+                self.good_runner.dataset_name, self.good_runner.expectation_suite_name
+            )
             patch_copy.assert_called_once_with(
                 self.good_runner.validations_path + "/test/path/to/file.html",
-                self.good_runner.validations_path
-                + f"/test/path/to/{self.good_runner.expectation_suite_name}.html",
+                self.good_runner.validations_path + "/test/path/to/mocked_report.html",
             )
             assert result == expected
 
@@ -527,6 +549,25 @@ class TestGreatExpectationsRunner:
             patch_set_warnings_and_failures.assert_called_once_with(
                 self.passed_checkpoint_result
             )
+
+
+class TestBuildReportName:
+    """Tests for GreatExpectationsRunner._build_report_name(), the pure naming
+    decision get_results_path() delegates to. No CheckpointResult/shutil mocking
+    needed since this is just a string-in, string-out function.
+    """
+
+    def test_uses_dataset_name_when_suite_matches(self):
+        assert (
+            GreatExpectationsRunner._build_report_name("metabolomics", "metabolomics")
+            == "metabolomics.html"
+        )
+
+    def test_combines_dataset_and_suite_name_when_they_differ(self):
+        assert (
+            GreatExpectationsRunner._build_report_name("metabolomics", "shared_suite")
+            == "metabolomics_with_suite_shared_suite.html"
+        )
 
 
 class TestCustomJSONSchemaRulesRunner:

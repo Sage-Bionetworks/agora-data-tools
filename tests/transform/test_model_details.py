@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 
 from agoradatatools.etl.transform.model_details import (
-    REQUIRED_INPUT,
+    add_result_order,
     transform_model_details,
 )
 
@@ -27,6 +27,28 @@ def _load_test_measure_order_config():
     return config_df
 
 
+class TestAddResultOrder:
+    def test_add_result_order_placed_before_data(self):
+        """
+        'result_order' is inserted directly before 'data' rather than
+        appended after it.
+        """
+        entries = [{"name": "3xTg-AD", "data": []}]
+        add_result_order(entries, ["B6129", "3xTg-AD"])
+
+        assert list(entries[0].keys()) == ["name", "result_order", "data"]
+
+    def test_add_result_order_missing_genotype_label_map_adds_empty_list(self):
+        """
+        An empty 'result_order' list is added when the genotype_label_map
+        is missing for a model.
+        """
+        entries = [{"data": []}]
+        add_result_order(entries, [])
+
+        assert entries[0]["result_order"] == []
+
+
 class TestTransformModelDetails:
     data_files_path = "tests/test_assets/model_details"
     pass_test_data = [
@@ -37,6 +59,7 @@ class TestTransformModelDetails:
                 "model_genetic_modifications": "model_details_model_genetic_modifications_good_test_input.csv",
                 "model_metadata": "model_details_model_metadata_good_test_input.csv",
                 "pathology": "model_details_pathology_good_test_input.csv",
+                "genotype_label_map": "model_details_genotype_label_map_good_test_input.csv",
             },
             "model_details_transform_good_test_output.json",
         ),
@@ -47,6 +70,7 @@ class TestTransformModelDetails:
                 "model_genetic_modifications": "model_details_model_genetic_modifications_good_test_input.csv",
                 "model_metadata": "model_details_model_metadata_url_test_good_input.csv",
                 "pathology": "model_details_pathology_good_test_input.csv",
+                "genotype_label_map": "model_details_genotype_label_map_good_test_input.csv",
             },
             "model_details_transform_url_test_good_output.json",
         ),
@@ -57,6 +81,7 @@ class TestTransformModelDetails:
                 "model_genetic_modifications": "model_details_model_genetic_modifications_good_test_input.csv",
                 "model_metadata": "model_details_model_metadata_missing_data_input.csv",
                 "pathology": "model_details_pathology_good_test_input.csv",
+                "genotype_label_map": "model_details_genotype_label_map_good_test_input.csv",
             },
             "model_details_transform_missing_data_output.json",
         ),
@@ -67,6 +92,7 @@ class TestTransformModelDetails:
                 "model_genetic_modifications": "model_details_model_genetic_modifications_good_test_input.csv",
                 "model_metadata": "model_details_model_metadata_empty_measurements_input.csv",
                 "pathology": "model_details_pathology_empty_input.csv",
+                "genotype_label_map": "model_details_genotype_label_map_good_test_input.csv",
             },
             "model_details_transform_empty_measurements_output.json",
         ),
@@ -77,6 +103,7 @@ class TestTransformModelDetails:
                 "model_genetic_modifications": "model_details_model_genetic_modifications_good_test_input.csv",
                 "model_metadata": "model_details_model_metadata_extra_column_input.csv",
                 "pathology": "model_details_pathology_good_test_input.csv",
+                "genotype_label_map": "model_details_genotype_label_map_good_test_input.csv",
             },
             "model_details_transform_extra_column_output.json",
         ),
@@ -87,9 +114,36 @@ class TestTransformModelDetails:
                 "model_genetic_modifications": "model_details_model_genetic_modifications_extra_models_input.csv",
                 "model_metadata": "model_details_model_metadata_good_test_input.csv",
                 "pathology": "model_details_pathology_extra_models_input.csv",
+                "genotype_label_map": "model_details_genotype_label_map_good_test_input.csv",
             },
             # Extra models not present in model_metadata are dropped in the output, so the expected output is the same
             # as the good test output
+            "model_details_transform_good_test_output.json",
+        ),
+        (
+            # Pass with a " (UCI)" suffix on a display_label, which should be stripped so
+            # result_order matches the same output as the unsuffixed good test data
+            {
+                "biomarkers": "model_details_biomarkers_good_test_input.csv",
+                "model_genetic_modifications": "model_details_model_genetic_modifications_good_test_input.csv",
+                "model_metadata": "model_details_model_metadata_good_test_input.csv",
+                "pathology": "model_details_pathology_good_test_input.csv",
+                "genotype_label_map": "model_details_genotype_label_map_uci_suffix_test_input.csv",
+            },
+            "model_details_transform_good_test_output.json",
+        ),
+        (
+            # Pass with genotype_label_map's 'model' column already renamed to 'name', as
+            # adt process hands it to this transform
+            {
+                "biomarkers": "model_details_biomarkers_good_test_input.csv",
+                "model_genetic_modifications": "model_details_model_genetic_modifications_good_test_input.csv",
+                "model_metadata": "model_details_model_metadata_good_test_input.csv",
+                "pathology": "model_details_pathology_good_test_input.csv",
+                "genotype_label_map": "model_details_genotype_label_map_name_column_test_input.csv",
+            },
+            # The transform renames the column back to 'model', so the expected output is the
+            # same as the good test output
             "model_details_transform_good_test_output.json",
         ),
     ]
@@ -100,21 +154,26 @@ class TestTransformModelDetails:
         "Pass with empty biomarkers and pathology",
         "Pass with extra columns",
         "Pass with extra models in model_genetic_modifications, biomarkers, and pathology source files",
+        "Pass with (UCI) suffix normalized out of display_label",
+        "Pass with genotype_label_map's 'model' column already renamed to 'name'",
     ]
     fail_test_data = [
         (
-            # Fail with missing biomarkers dataset
+            # Fail with a model that has zero rows in the label map
             {
+                "biomarkers": "model_details_biomarkers_good_test_input.csv",
                 "model_genetic_modifications": "model_details_model_genetic_modifications_good_test_input.csv",
                 "model_metadata": "model_details_model_metadata_good_test_input.csv",
                 "pathology": "model_details_pathology_good_test_input.csv",
+                "genotype_label_map": "model_details_genotype_label_map_missing_model_test_input.csv",
             },
             ValueError,
-            "Missing required datasets: biomarkers",
+            "biomarkers/pathology for model '3xTg-AD' references genotypes that are not "
+            "present in genotype_label_map",
         ),
     ]
     fail_test_ids = [
-        "Fail with missing biomarkers dataset",
+        "Fail with missing model in the genotype_label_map",
     ]
 
     @pytest.mark.parametrize(
@@ -190,37 +249,45 @@ class TestTransformModelDetails:
         with pytest.raises(error_type, match=error_msg):
             transform_model_details(datasets=datasets)
 
-    @pytest.mark.parametrize(
-        "dataset, missing_column",
-        [
-            (dataset, column)
-            for dataset, columns in REQUIRED_INPUT.items()
-            for column in columns
-        ],
-    )
-    def test_model_details_fails_on_missing_required_columns(
-        self, dataset: str, missing_column: str
-    ) -> None:
-        """Tests that the transform raises a ValueError when any required column is missing from a dataset"""
+    def test_model_details_result_order_shared_across_group(self):
+        """Test that two models sharing a model_group receive the same, complete result_order,
+        that a harmonized name matching the model_group itself (not a member model) also
+        resolves it, and that a model's own data can carry a sibling model's display_label.
 
-        files = {
-            "biomarkers": "model_details_biomarkers_good_test_input.csv",
+        This covers a regression where result_order is computed per-model instead of
+        per-group: LOAD2 and LOAD3 both belong to model_group 'LOAD-Combo', with their
+        result_order values interleaved across genotype_label_map rows (1, 1, 2, 3) so the
+        correct order ('Control', 'LOAD3', 'LOAD2') can't be derived by looking at either
+        model's rows alone. Every biomarkers and pathology entry for both models should
+        carry the full, identically-ordered label list.
+        """
+        input_files = {
+            "biomarkers": "model_details_biomarkers_shared_group_test_input.csv",
             "model_genetic_modifications": "model_details_model_genetic_modifications_good_test_input.csv",
-            "model_metadata": "model_details_model_metadata_good_test_input.csv",
-            "pathology": "model_details_pathology_good_test_input.csv",
+            "model_metadata": "model_details_model_metadata_shared_group_test_input.csv",
+            "pathology": "model_details_pathology_shared_group_test_input.csv",
+            "genotype_label_map": "model_details_genotype_label_map_shared_group_test_input.csv",
         }
         datasets = {}
-        for dataset_name, file_name in files.items():
+        for dataset_name, file_name in input_files.items():
             datasets[dataset_name] = pd.read_csv(
                 os.path.join(self.data_files_path, "input", file_name)
             )
-
         datasets["immunohisto_measure_order"] = _load_test_measure_order_config()
 
-        datasets[dataset] = datasets[dataset].drop(columns=[missing_column])
+        output_data = transform_model_details(datasets=datasets)
 
-        with pytest.raises(
-            ValueError,
-            match=f"Missing required columns in {dataset} dataset: {missing_column}",
-        ):
-            transform_model_details(datasets)
+        expected_order = ["Control", "LOAD3", "LOAD2"]
+        models_by_name = {model["name"]: model for model in output_data}
+        assert set(models_by_name) == {"LOAD2", "LOAD3", "LOAD-Combo"}
+        load2_genotypes = {
+            record["genotype"]
+            for entry in models_by_name["LOAD2"]["biomarkers"]
+            for record in entry["data"]
+        }
+        assert load2_genotypes == {"LOAD2", "LOAD3"}
+        for model in models_by_name.values():
+            assert model["biomarkers"], "expected at least one biomarkers entry"
+            assert model["pathology"], "expected at least one pathology entry"
+            for entry in model["biomarkers"] + model["pathology"]:
+                assert entry["result_order"] == expected_order

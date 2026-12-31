@@ -1,0 +1,5 @@
+model,model_group,display_label,genotype,result_order,model_type
+3xTg-AD,3xTg-AD,3xTg-AD,3xTg-AD_carrier,2,Familial AD
+3xTg-AD,3xTg-AD,B6129 (UCI),3xTg-AD_noncarrier,1,Familial AD
+hTau,hTau,C57BL/6J,hTau_noncarrier,1,Tauopathy
+hTau,hTau,hTau,hTau_carrier,2,Tauopathy

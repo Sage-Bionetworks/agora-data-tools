@@ -743,6 +743,71 @@ class TestUploadManifestAndDataversion:
         )
 
 
+class TestWriteOutput:
+    WRITERS = ("df_to_csv", "dict_to_json", "list_to_json", "df_to_json")
+
+    def setup_method(self):
+        self.writers = {
+            name: patch.object(load, name, return_value=f"staging/out.{name}").start()
+            for name in self.WRITERS
+        }
+
+    def teardown_method(self):
+        mock.patch.stopall()
+
+    def _write(self, transform_result, final_format):
+        return process._write_output(
+            transform_result=transform_result,
+            final_format=final_format,
+            staging_path="staging",
+            filename=f"my_dataset.{final_format}",
+            dataset_name="my_dataset",
+        )
+
+    @pytest.mark.parametrize(
+        "final_format, transform_result, expected_writer",
+        [
+            ("csv", pd.DataFrame({"a": [1]}), "df_to_csv"),
+            ("json", {"a": 1}, "dict_to_json"),
+            ("json", [{"a": 1}], "list_to_json"),
+            ("json", pd.DataFrame({"a": [1]}), "df_to_json"),
+        ],
+    )
+    def test_uses_the_writer_for_the_format_and_result_type(
+        self, final_format, transform_result, expected_writer
+    ):
+        """Test that each format and result type combination uses its own writer."""
+        # GIVEN a transform result and a final_format
+        # WHEN the output is written
+        result = self._write(transform_result, final_format)
+        # THEN only the expected writer is called, with the staging path and filename
+        for name, writer in self.writers.items():
+            if name == expected_writer:
+                writer.assert_called_once()
+                assert writer.call_args.kwargs["staging_path"] == "staging"
+                assert (
+                    writer.call_args.kwargs["filename"] == f"my_dataset.{final_format}"
+                )
+            else:
+                writer.assert_not_called()
+        # AND the writer's returned path is passed back
+        assert result == f"staging/out.{expected_writer}"
+
+    @pytest.mark.parametrize("transform_result", [{"a": 1}, [{"a": 1}]])
+    def test_csv_with_dict_or_list_result_raises(self, transform_result):
+        """Test that a dict or list result can't be written as a csv."""
+        # GIVEN a dict or list transform result
+        # WHEN it's written with final_format "csv"
+        # THEN it raises an ADTDataProcessingError naming the dataset and result type
+        with pytest.raises(ADTDataProcessingError) as exc_info:
+            self._write(transform_result, "csv")
+        assert "'my_dataset'" in str(exc_info.value)
+        assert type(transform_result).__name__ in str(exc_info.value)
+        # AND nothing is written
+        for writer in self.writers.values():
+            writer.assert_not_called()
+
+
 class TestProcessDataset:
     dataset_object = {
         "neuropath_corr": {
@@ -790,6 +855,17 @@ class TestProcessDataset:
             "provenance": ["syn1111111"],
             "destination": "syn1111113",
             "gx_enabled": True,
+        }
+    }
+
+    dataset_object_gx_suite = {
+        "neuropath_corr": {
+            "files": [{"name": "test_file_1", "id": "syn1111111", "format": "csv"}],
+            "final_format": "json",
+            "provenance": ["syn1111111"],
+            "destination": "syn1111113",
+            "gx_enabled": True,
+            "gx_suite": "shared_suite",
         }
     }
 
@@ -1241,6 +1317,44 @@ class TestProcessDataset:
             syn=syn,
         )
 
+    def test_process_dataset_gx_suite_defaults_to_dataset_name(
+        self, syn: synapseclient.Synapse
+    ):
+        """When `gx_suite` is omitted, the expectation suite name should default to the
+        dataset's own name, preserving today's behavior for every existing dataset."""
+        with patch.object(process, "GreatExpectationsRunner") as mock_gx_runner_cls:
+            process.process_dataset(
+                dataset_obj=self.dataset_object_gx_enabled,
+                staging_path=STAGING_PATH,
+                gx_folder=GX_FOLDER,
+                syn=syn,
+                upload=True,
+            )
+        assert (
+            mock_gx_runner_cls.call_args.kwargs["expectation_suite_name"]
+            == "neuropath_corr"
+        )
+
+    def test_process_dataset_gx_suite_overrides_dataset_name(
+        self, syn: synapseclient.Synapse
+    ):
+        """An explicitly configured `gx_suite` should be passed through as the expectation
+        suite name, letting a dataset validate against a suite named differently from
+        itself."""
+        with patch.object(process, "GreatExpectationsRunner") as mock_gx_runner_cls:
+            process.process_dataset(
+                dataset_obj=self.dataset_object_gx_suite,
+                staging_path=STAGING_PATH,
+                gx_folder=GX_FOLDER,
+                syn=syn,
+                upload=True,
+            )
+        assert (
+            mock_gx_runner_cls.call_args.kwargs["expectation_suite_name"]
+            == "shared_suite"
+        )
+        assert mock_gx_runner_cls.call_args.kwargs["dataset_name"] == "neuropath_corr"
+
     def test_process_dataset_passes_gx_nested_columns_to_runner(
         self, syn: synapseclient.Synapse
     ):
@@ -1369,6 +1483,89 @@ class TestProcessDataset:
         self.patch_custom_transform.assert_not_called()
         self.patch_df_to_json.assert_not_called()
         self.patch_df_to_csv.assert_not_called()
+
+    def test_process_dataset_schema_key_selects_shared_spec(
+        self, syn: synapseclient.Synapse, monkeypatch: pytest.MonkeyPatch
+    ):
+        """schema selects the shared spec even when a same-named spec also exists.
+
+        The frame is missing both spec_col and extra_col. The error names
+        spec_col from schema_spec, not extra_col from named_dataset.
+        """
+        monkeypatch.setattr(
+            process.validate,
+            "INPUT_SPECS",
+            {
+                "schema_spec": InputSpec(required_columns=["spec_col"]),
+                "named_dataset": InputSpec(required_columns=["extra_col"]),
+            },
+        )
+        dataset_object = {
+            "named_dataset": {
+                "files": [
+                    {
+                        "name": "named_dataset",
+                        "id": "syn1111111",
+                        "format": "csv",
+                        "schema": "schema_spec",
+                    }
+                ],
+                "final_format": "json",
+                "destination": "syn1111113",
+                "custom_transformations": "test_transformation",
+            }
+        }
+        self.patch_standardize_values.return_value = pd.DataFrame({"model": ["m"]})
+        with pytest.raises(ADTDataValidationError, match="spec_col") as exc_info:
+            process.process_dataset(
+                dataset_obj=dataset_object,
+                staging_path=STAGING_PATH,
+                gx_folder=GX_FOLDER,
+                syn=syn,
+                upload=False,
+            )
+        assert "extra_col" not in str(exc_info.value)
+        self.patch_rename_columns.assert_not_called()
+        self.patch_custom_transform.assert_not_called()
+        self.patch_df_to_json.assert_not_called()
+
+    def test_process_dataset_schema_key_ignores_name_spec(
+        self, syn: synapseclient.Synapse, monkeypatch: pytest.MonkeyPatch
+    ):
+        """A frame that satisfies schema_spec is not checked against named_dataset."""
+        monkeypatch.setattr(
+            process.validate,
+            "INPUT_SPECS",
+            {
+                "schema_spec": InputSpec(required_columns=["spec_col"]),
+                "named_dataset": InputSpec(required_columns=["extra_col"]),
+            },
+        )
+        dataset_object = {
+            "named_dataset": {
+                "files": [
+                    {
+                        "name": "named_dataset",
+                        "id": "syn1111111",
+                        "format": "csv",
+                        "schema": "schema_spec",
+                    }
+                ],
+                "final_format": "json",
+                "destination": "syn1111113",
+                "custom_transformations": "test_transformation",
+            }
+        }
+        self.patch_standardize_values.return_value = pd.DataFrame(
+            {"model": ["m"], "spec_col": ["value"]}
+        )
+        process.process_dataset(
+            dataset_obj=dataset_object,
+            staging_path=STAGING_PATH,
+            gx_folder=GX_FOLDER,
+            syn=syn,
+            upload=False,
+        )
 
     def test_process_dataset_upload_false_gx_not_specified_final_format_csv(
         self, syn: synapseclient.Synapse
@@ -1520,17 +1717,29 @@ class TestProcessDataset:
         self.patch_gx_runner_run.assert_not_called()
         self.patch_load.assert_not_called()
 
-    def test_process_dataset_final_format_tsv_fails_fast(
-        self, syn: synapseclient.Synapse
+    @pytest.mark.parametrize("final_format", ["tsv", "zip", "foo"])
+    def test_process_dataset_unsupported_final_format_fails_fast(
+        self, syn: synapseclient.Synapse, final_format: str
     ):
+        """Test that an unsupported final_format fails before anything is processed.
+
+        The check runs before the transform, so the transform's result type (DataFrame,
+        dict or list) can't affect it; only the final_format value is varied.
+        """
+        # GIVEN a dataset configured with an unsupported final_format
+        dataset_obj = copy.deepcopy(self.dataset_object_tsv)
+        dataset_obj["neuropath_corr"]["final_format"] = final_format
+        # WHEN process_dataset is called
+        # THEN it raises an ADTDataProcessingError
         with pytest.raises(ADTDataProcessingError):
             process.process_dataset(
-                dataset_obj=self.dataset_object_tsv,
+                dataset_obj=dataset_obj,
                 staging_path=STAGING_PATH,
                 gx_folder=GX_FOLDER,
                 syn=syn,
                 upload=False,
             )
+        # AND nothing was downloaded, transformed, written, validated or uploaded
         self.patch_download_entity.assert_not_called()
         self.patch_entity_to_df.assert_not_called()
         self.patch_standardize_column_names.assert_not_called()
@@ -2333,6 +2542,7 @@ class TestValidateCLI:
             staging_path=process.DEFAULT_STAGING_PATH,
             upload_folder=None,
             nested_columns=None,
+            expectation_suite_name="model_details",
         )
         self.mock_runner.run.assert_called_once()
 
@@ -2342,9 +2552,11 @@ class TestValidateCLI:
             process.app, ["validate", str(self.data_file), "--suite", "other_suite"]
         )
 
-        # THEN that suite is used
+        # THEN that suite is used, and the dataset is still named after the file
         assert result.exit_code == 0
-        assert self.mock_runner_cls.call_args.kwargs["dataset_name"] == "other_suite"
+        kwargs = self.mock_runner_cls.call_args.kwargs
+        assert kwargs["expectation_suite_name"] == "other_suite"
+        assert kwargs["dataset_name"] == "model_details"
 
     def test_config_supplies_nested_columns_and_staging_path(self) -> None:
         # GIVEN a config that defines the dataset's gx_nested_columns and a staging path
@@ -2365,17 +2577,90 @@ class TestValidateCLI:
         assert kwargs["nested_columns"] == ["biomarkers"]
         assert kwargs["staging_path"] == "./staging/model_ad"
 
-    def test_suite_and_config_together(self) -> None:
-        # GIVEN a config with datasets named after both the file and the requested suite
+    def test_config_gx_suite_is_used(self) -> None:
+        # GIVEN a config whose dataset sets gx_suite
         config = {
-            "staging_path": "./staging/model_ad",
             "datasets": [
-                {"model_details": {"gx_nested_columns": ["biomarkers"]}},
-                {"model_overview": {"gx_nested_columns": ["columns"]}},
+                {
+                    "model_details": {
+                        "gx_suite": "shared_suite",
+                        "gx_nested_columns": ["biomarkers"],
+                    }
+                }
             ],
         }
         with patch.object(utils, "_get_config", return_value=config):
-            # WHEN validate is invoked on model_details.json with both --suite and --config
+            # WHEN validate is invoked with --config and no --suite
+            result = self.runner.invoke(
+                process.app,
+                ["validate", str(self.data_file), "--config", "path/to/config"],
+            )
+
+        # THEN the configured suite is used for the dataset named after the file
+        assert result.exit_code == 0
+        kwargs = self.mock_runner_cls.call_args.kwargs
+        assert kwargs["dataset_name"] == "model_details"
+        assert kwargs["expectation_suite_name"] == "shared_suite"
+        assert kwargs["nested_columns"] == ["biomarkers"]
+
+    def test_config_without_gx_suite_defaults_to_file_name(self) -> None:
+        # GIVEN a config whose dataset doesn't set gx_suite
+        config = {"datasets": [{"model_details": {}}]}
+        with patch.object(utils, "_get_config", return_value=config):
+            # WHEN validate is invoked with --config and no --suite
+            result = self.runner.invoke(
+                process.app,
+                ["validate", str(self.data_file), "--config", "path/to/config"],
+            )
+
+        # THEN the suite named like the file is used
+        assert result.exit_code == 0
+        assert (
+            self.mock_runner_cls.call_args.kwargs["expectation_suite_name"]
+            == "model_details"
+        )
+
+    def test_suite_option_overrides_config_gx_suite(self) -> None:
+        # GIVEN a config whose dataset sets gx_suite
+        config = {
+            "staging_path": "./staging/model_ad",
+            "datasets": [
+                {
+                    "model_details": {
+                        "gx_suite": "shared_suite",
+                        "gx_nested_columns": ["biomarkers"],
+                    }
+                }
+            ],
+        }
+        with patch.object(utils, "_get_config", return_value=config):
+            # WHEN validate is invoked with both --suite and --config
+            result = self.runner.invoke(
+                process.app,
+                [
+                    "validate",
+                    str(self.data_file),
+                    "--suite",
+                    "other_suite",
+                    "--config",
+                    "path/to/config",
+                ],
+            )
+
+        # THEN --suite wins, and the nested columns and staging path still come from the file's dataset
+        assert result.exit_code == 0
+        kwargs = self.mock_runner_cls.call_args.kwargs
+        assert kwargs["dataset_name"] == "model_details"
+        assert kwargs["expectation_suite_name"] == "other_suite"
+        assert kwargs["nested_columns"] == ["biomarkers"]
+        assert kwargs["staging_path"] == "./staging/model_ad"
+        self.mock_runner.run.assert_called_once()
+
+    def test_config_lookup_uses_file_name_not_suite(self) -> None:
+        # GIVEN a config with a dataset named like the --suite value but not like the file
+        config = {"datasets": [{"model_overview": {}}]}
+        with patch.object(utils, "_get_config", return_value=config):
+            # WHEN validate is invoked on model_details.json with --suite model_overview and --config
             result = self.runner.invoke(
                 process.app,
                 [
@@ -2388,13 +2673,9 @@ class TestValidateCLI:
                 ],
             )
 
-        # THEN it succeeds, and the suite and nested columns come from --suite's dataset, not the file name's
-        assert result.exit_code == 0
-        kwargs = self.mock_runner_cls.call_args.kwargs
-        assert kwargs["dataset_name"] == "model_overview"
-        assert kwargs["nested_columns"] == ["columns"]
-        assert kwargs["staging_path"] == "./staging/model_ad"
-        self.mock_runner.run.assert_called_once()
+        # THEN the file's dataset isn't found, so it exits with a usage error before running GX
+        assert result.exit_code == 2
+        self.mock_runner_cls.assert_not_called()
 
     def test_dataset_missing_from_config_is_rejected(self) -> None:
         # GIVEN a config without the dataset

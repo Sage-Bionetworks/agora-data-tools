@@ -1,3 +1,0 @@
-individual_id,name,evidence_type,value,units,age,tissue,sex
-individual_1,ModelA,TypeA,1,A,1,TissueA,male
-individual_2,ModelA,TypeA,2,A,1,TissueA,male
