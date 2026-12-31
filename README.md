@@ -6,6 +6,7 @@
   - [Configuring Synapse Credentials](#configuring-synapse-credentials)
   - [Locally](#locally)
     - [Validating an Existing File](#validating-an-existing-file)
+    - [Expanding a Folder-Based Config](#expanding-a-folder-based-config)
     - [Updating Your Local Python Version](#updating-your-local-python-version)
     - [Troubleshooting](#troubleshooting)
   - [Docker](#docker)
@@ -114,6 +115,17 @@ adt validate staging/model_details.json --suite model_details_new --config confi
 ```
 
 `adt validate` works on local files only and never uploads anything. It prints any failures and warnings, writes the HTML report to `<staging_path>/gx_reports/<report_name>.html` (`<dataset>.html`, or `<dataset>_with_suite_<suite>.html` when the suite differs), and raises `ADTDataValidationError` (exit code 1) if any expectation fails.
+
+### Expanding a Folder-Based Config
+
+When a dataset's inputs live in a Synapse folder (for example, dozens of per-chromosome files), you can define a `folders` entry instead of listing every file by hand and expand it into a standard config before processing:
+
+```bash
+adt expand --input configs/my_expand_config.yaml --output configs/my_expanded_config.yaml
+adt process configs/my_expanded_config.yaml
+```
+
+`adt expand` lists files directly in the Synapse folder (not subfolders), keeps those whose full filename matches `pattern` (if provided), and writes one standard dataset entry per matching file with `id: synID.version`. Named regex groups in `pattern` are passed as string keyword arguments to `custom_transformations`. `adt process` will fail immediately if given a config that still contains a `folders` key.
 
 ### Updating Your Local Python Version
 
@@ -365,6 +377,7 @@ Top-level parameters:
 Dataset parameters:
 - `datasets/<dataset>`: Each generated json file is named `<dataset>.<final_format>`
 - `datasets/<dataset>/files`: A list of source files for the dataset. Reference the entries of the top-level `files` list with the YAML merge key (`- <<: *genes_biodomains`), or spell out `name`, `id` and `format` inline.
+- `datasets/<dataset>/folders`: Optional list (at most one entry) for use with `adt expand`. Expands a Synapse folder into one dataset per matching file. Each entry supports `name` (file key passed to the transform), `id` (Synapse folder ID), `format` (e.g. `tsv`, `csv`; files may end in `.{format}` or `.{format}.gz`), optional `pattern` (full-match regex; named groups are forwarded as string kwargs to `custom_transformations`), and optional `auto_delete` (copied onto each generated file). Configs with `folders` must be expanded with `adt expand` before running `adt process`.
 - `datasets/<dataset>/final_format`: The format of the generated output file. Supported formats: `json`, `csv` but note that `csv` is supported only for transforms that generate a Dataframe, not a List or Dict
 - `datasets/<dataset>/gx_enabled`: Whether GX validation should be run on the dataset. `true` will run GX validation, `false` or the absence of this key will skip GX validation. To skip GX for every dataset in a single run without editing the config, pass `--no-gx` to `adt process` (it cannot be combined with `--upload`).
 - `datasets/<dataset>/gx_suite`: The name of the GX expectation suite to run against this dataset. Defaults to `<dataset>` when omitted, so most datasets don't need to set this. Set it explicitly when a dataset should be validated against a suite named differently from the dataset itself (e.g. multiple datasets sharing one suite (e.g. proteomics), or when datasets share a name (but not a contract) across multiple configs (e.g. json vs csv output)).
